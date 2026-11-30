@@ -579,7 +579,7 @@ func TestDraftTransportDefaultGolden(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("switch off = %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
-	requirePermissivePostureWarning(t, stderr)
+	requireNoPermissivePostureWarning(t, stderr)
 	if len(fetches) != 2 {
 		t.Fatalf("%d fetches, want 2:\n%s", len(fetches), strings.Join(fetches, "\n"))
 	}
@@ -605,7 +605,7 @@ func TestDraftTransportDefaultGolden(t *testing.T) {
 	if code2 != exitOK {
 		t.Fatalf("switch on without policy = %d\nstdout:\n%s\nstderr:\n%s", code2, stdout2, stderr2)
 	}
-	requirePermissivePostureWarning(t, stderr2)
+	requireNoPermissivePostureWarning(t, stderr2)
 	if other := draftCLIDefaultRun(t, fixture.root, code2, stdout2, fetches2); other != golden {
 		t.Fatalf("switch on without policy differs from the default golden:\n%s", other)
 	}
@@ -613,7 +613,7 @@ func TestDraftTransportDefaultGolden(t *testing.T) {
 	if code3 != exitOK {
 		t.Fatalf("switch off without policy = %d\nstdout:\n%s\nstderr:\n%s", code3, stdout3, stderr3)
 	}
-	requirePermissivePostureWarning(t, stderr3)
+	requireNoPermissivePostureWarning(t, stderr3)
 	if other := draftCLIDefaultRun(t, fixture.root, code3, stdout3, fetches3); other != golden {
 		t.Fatalf("switch off without policy differs from the default golden:\n%s", other)
 	}

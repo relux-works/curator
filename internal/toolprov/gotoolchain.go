@@ -64,6 +64,10 @@ type GoOptions struct {
 	SkipSystemSearch    bool
 	DisableAutoDownload bool
 	Pins                map[string]goReleasePin
+
+	// hostSearch replaces the trusted host Go search in tests; nil uses
+	// findTrustedHostGo.
+	hostSearch func(context.Context) string
 }
 
 var goVersionFamilyRe = regexp.MustCompile(`go version go(1\.[0-9]+)(?:\.[0-9]+)?`)
@@ -88,22 +92,32 @@ func EnsureGoToolchain(ctx context.Context, managerHome string, opts GoOptions) 
 	if pins == nil {
 		pins = pinnedGoReleases
 	}
-	pin, ok := pins[platform]
-	if !ok {
-		return "", fmt.Errorf("toolchain_provisioning_unsupported_platform: no pinned Go toolchain for %s", platform)
-	}
-
-	storeDir := filepath.Join(StoreRoot(managerHome), "go", pin.Version, platform)
-	if r, err := VerifySealedDir(storeDir); err == nil {
-		if rec, ok := r.Executables["go"]; ok {
-			return filepath.Join(storeDir, filepath.FromSlash(rec.RelativePath)), nil
+	pin, pinned := pins[platform]
+	storeDir := ""
+	if pinned {
+		storeDir = filepath.Join(StoreRoot(managerHome), "go", pin.Version, platform)
+		if r, err := VerifySealedDir(storeDir); err == nil {
+			if rec, ok := r.Executables["go"]; ok {
+				return filepath.Join(storeDir, filepath.FromSlash(rec.RelativePath)), nil
+			}
 		}
 	}
 
+	// A trusted host Go root keeps its pre-CIP-0040 selection on every
+	// platform, including platforms without a pinned download (CIP-0040,
+	// "Compatibility and migration").
 	if !opts.SkipSystemSearch {
-		if hostGo := findTrustedHostGo(ctx); hostGo != "" {
+		search := opts.hostSearch
+		if search == nil {
+			search = findTrustedHostGo
+		}
+		if hostGo := search(ctx); hostGo != "" {
 			return hostGo, nil
 		}
+	}
+
+	if !pinned {
+		return "", fmt.Errorf("toolchain_provisioning_unsupported_platform: no pinned Go toolchain for %s", platform)
 	}
 
 	if opts.DisableAutoDownload || os.Getenv(EnvDisableAutoToolchain) == "1" {

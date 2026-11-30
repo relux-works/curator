@@ -174,7 +174,7 @@ func TestProjectResolveSchema1KeepsReadOnlyMeaning(t *testing.T) {
 	if code != exitOK || stdout != want {
 		t.Fatalf("schema-1 resolve = (%d, %q, %q), want (%d, %q)", code, stdout, stderr, exitOK, want)
 	}
-	requirePermissivePostureWarning(t, stderr)
+	requireNoPermissivePostureWarning(t, stderr)
 	if _, err := os.Stat(filepath.Join(project, "Skillfile.lock.json")); !os.IsNotExist(err) {
 		t.Fatalf("schema-1 resolve wrote a lock: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestProjectResolveIgnoresRemovedSwitch(t *testing.T) {
 	if code != exitOK || !strings.Contains(stdout, "resolve app: 1 skills") {
 		t.Fatalf("schema-2 resolve with the removed variable set = (%d, %q, %q), want successful default resolution", code, stdout, stderr)
 	}
-	requirePermissivePostureWarning(t, stderr)
+	requireNoPermissivePostureWarning(t, stderr)
 	if _, err := sourcelock.Read(filepath.Join(project, "Skillfile.lock.json")); err != nil {
 		t.Fatalf("schema-2 resolve with the removed variable set wrote no lock: %v", err)
 	}

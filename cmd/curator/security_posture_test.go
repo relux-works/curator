@@ -40,6 +40,18 @@ func requirePermissivePostureWarning(t testing.TB, stderr string) {
 	}
 }
 
+// requireNoPermissivePostureWarning holds the profiles/manager.md Revision A
+// amendment of 2026-11-27: under the permissive posture, everyday operations
+// (install, profile install, project resolve, list, global status, run)
+// suppress the repetitive warning; only the diagnostic and audit surfaces
+// (status, env status, config show, audit) report it, once per operation.
+func requireNoPermissivePostureWarning(t testing.TB, stderr string) {
+	t.Helper()
+	if strings.Contains(stderr, config.DiagSecurityPosturePermissive) {
+		t.Fatalf("everyday operation emitted the permissive posture warning; only diagnostic and audit surfaces report it:\n%s", stderr)
+	}
+}
+
 func TestSecurityPostureWarningAndEnvStatusRows(t *testing.T) {
 	t.Setenv("CURATOR_SYSTEM_CONFIG", "")
 	source := writeMachineConfig(t, `{"schema_version":2,"security_posture":"permissive","skills_root":"x","projects":{}}`)
@@ -349,10 +361,18 @@ func TestSecurityPostureExplicitPermissiveInstallsWithoutSourceAllowlist(t *test
 	if code != exitOK {
 		t.Fatalf("explicit permissive install = %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
-	requirePermissivePostureWarning(t, stderr)
+	requireNoPermissivePostureWarning(t, stderr)
 	if _, err := os.Lstat(envprofile.ProfileDir(source.cfg.Home(), "posture")); err != nil {
 		t.Fatalf("permissive install did not publish profile: %v", err)
 	}
+	// Positive control on the same machine: the suppression above is the
+	// everyday-operation rule, not a lost permissive posture, so the
+	// diagnostic surface still reports the warning exactly once.
+	code, stdout, stderr = runProfile(t, source, "config", "show")
+	if code != exitOK {
+		t.Fatalf("config show = %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	requirePermissivePostureWarning(t, stderr)
 }
 
 func TestSecurityPostureRevisionBDefaultEnvStatus(t *testing.T) {

@@ -210,7 +210,7 @@ func TestDraftProjectResolveHelp(t *testing.T) {
 		if code != exitOK || stdout != wantReport {
 			t.Fatalf("project %s help = code %d, stdout %q, stderr %q; want the v1 report for alias help", verb, code, stdout, stderr)
 		}
-		requirePermissivePostureWarning(t, stderr)
+		requireNoPermissivePostureWarning(t, stderr)
 	}
 	for _, marker := range []string{
 		"Skillfile schema 2 project sources",

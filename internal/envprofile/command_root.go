@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"github.com/relux-works/curator/internal/godriver"
 	"github.com/relux-works/curator/internal/protocoljson"
 	"github.com/relux-works/curator/internal/skillspec"
+	"github.com/relux-works/curator/internal/stateread"
 	"github.com/relux-works/curator/internal/toolprov"
 )
 
@@ -396,15 +396,15 @@ func LoadVerifiedCommandRoot(home, profile, expectedLockHex string) (*envfragmen
 // command root for the specified platform.
 func LoadVerifiedCommandRootForPlatform(home, profile, expectedLockHex, platform string) (*envfragment.CommandRoot, string, error) {
 	pointerPath := commandRootCurrentPointer(home, profile, platform)
-	raw, err := os.ReadFile(pointerPath) // #nosec G304 -- manager-owned environments tree
+	pointer, err := stateread.ReadFile(pointerPath)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, "", nil
-		}
 		return nil, "", err
 	}
+	if pointer.Kind == stateread.KindAbsent {
+		return nil, "", nil
+	}
 	var active ActiveCommandRoot
-	if err := json.Unmarshal(raw, &active); err != nil {
+	if err := json.Unmarshal(pointer.Bytes, &active); err != nil {
 		return nil, "", fmt.Errorf("command_root_invalid: parse active pointer: %w", err)
 	}
 	if active.CommandRoot.LockSHA256 != expectedLockHex || active.CommandRoot.Platform != platform {

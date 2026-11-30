@@ -146,6 +146,71 @@ func TestEnsureGoToolchainExplicitOverrideAndRefusals(t *testing.T) {
 	}
 }
 
+// A trusted host Go root is selected before any platform refusal, so a
+// platform without a pinned download (Windows) keeps its pre-CIP-0040 host
+// selection. Without a host root, or with the host search disabled, the
+// unpinned platform refuses closed. No branch touches the network or creates
+// manager store state.
+func TestEnsureGoToolchainUnpinnedPlatformKeepsTrustedHostGo(t *testing.T) {
+	t.Setenv("CURATOR_GO", "")
+	t.Setenv("GOROOT", "")
+	t.Setenv(EnvDisableAutoToolchain, "")
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	home := t.TempDir()
+	trusted := filepath.Join(t.TempDir(), "go", "bin", "go")
+	pins := map[string]goReleasePin{
+		"test-plat": {Version: "1.25.5", Filename: "go1.25.5.test-plat.tar.gz", SHA256: strings.Repeat("0", 64)},
+	}
+	withHost := func(goBin string) func(context.Context) string {
+		return func(context.Context) string { return goBin }
+	}
+	opts := GoOptions{
+		Platform:   "unpinned-plat",
+		BaseURL:    srv.URL,
+		HTTPClient: srv.Client(),
+		Pins:       pins,
+		hostSearch: withHost(trusted),
+	}
+
+	got, err := EnsureGoToolchain(context.Background(), home, opts)
+	if err != nil || got != trusted {
+		t.Fatalf("unpinned platform with a trusted host Go = (%q, %v), want (%q, nil)", got, err, trusted)
+	}
+
+	opts.hostSearch = withHost("")
+	if _, err := EnsureGoToolchain(context.Background(), home, opts); err == nil || !strings.Contains(err.Error(), "toolchain_provisioning_unsupported_platform") {
+		t.Fatalf("unpinned platform without a host Go = %v, want unsupported-platform refusal", err)
+	}
+
+	opts.hostSearch = withHost(trusted)
+	opts.SkipSystemSearch = true
+	if _, err := EnsureGoToolchain(context.Background(), home, opts); err == nil || !strings.Contains(err.Error(), "toolchain_provisioning_unsupported_platform") {
+		t.Fatalf("unpinned platform with the host search disabled = %v, want unsupported-platform refusal", err)
+	}
+
+	// Positive control for the pinned order: a trusted host Go still wins
+	// over a download on a pinned platform.
+	opts.Platform = "test-plat"
+	opts.SkipSystemSearch = false
+	got, err = EnsureGoToolchain(context.Background(), home, opts)
+	if err != nil || got != trusted {
+		t.Fatalf("pinned platform with a trusted host Go = (%q, %v), want (%q, nil)", got, err, trusted)
+	}
+
+	if hits != 0 {
+		t.Fatalf("toolchain resolution reached the download server %d times, want none", hits)
+	}
+	if _, err := os.Lstat(StoreRoot(home)); !os.IsNotExist(err) {
+		t.Fatalf("toolchain resolution created manager store state: %v", err)
+	}
+}
+
 func TestSafeExtractRejectsTraversal(t *testing.T) {
 	tarBytes, _ := buildTarGz(t, map[string]struct {
 		body []byte

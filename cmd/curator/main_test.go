@@ -87,7 +87,7 @@ func TestRunUsesInjectedConfigSourceAndWriters(t *testing.T) {
 			if got, want := stdout.String(), alias+"\t"+project+"\n"; got != want {
 				t.Fatalf("stdout = %q, want %q", got, want)
 			}
-			requirePermissivePostureWarning(t, stderr.String())
+			requireNoPermissivePostureWarning(t, stderr.String())
 		})
 	}
 }

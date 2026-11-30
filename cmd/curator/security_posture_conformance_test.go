@@ -154,6 +154,23 @@ func TestSecurityPostureVectorsThroughCLI(t *testing.T) {
 				}
 			}
 			for _, diagnostic := range tc.Expected.Diagnostics {
+				if diagnostic.Code == config.DiagSecurityPosturePermissive && !securityPostureDiagnosticOperation(tc.Operation.Kind) {
+					// profiles/manager.md Revision A, amended 2026-11-27: an
+					// everyday operation suppresses the repetitive warning, and
+					// the diagnostic surfaces of the same machine keep reporting
+					// it once each. The pinned vector still lists the warning
+					// under its install operation; this reading follows the
+					// amended prose until the vector is revised.
+					if strings.Contains(diagnosticOutput, diagnostic.Code) {
+						caseT.Fatalf("everyday %s operation emitted %q:\n%s", tc.Operation.Kind, diagnostic.Code, diagnosticOutput)
+					}
+					for surface, surfaceErr := range map[string]string{"curator status": curatorErr, "env status": envErr} {
+						if got := strings.Count(surfaceErr, diagnostic.Code); got != 1 {
+							caseT.Fatalf("%s reported %q %d times, want once:\n%s", surface, diagnostic.Code, got, surfaceErr)
+						}
+					}
+					continue
+				}
 				if got := strings.Count(diagnosticOutput, diagnostic.Code); got != 1 {
 					caseT.Fatalf("diagnostic %q occurred %d times, want once in production output:\n%s", diagnostic.Code, got, diagnosticOutput)
 				}
@@ -251,9 +268,13 @@ func TestPermissiveRegistryOutageWarnsWithArtifactIdentity(t *testing.T) {
 	if !strings.Contains(stderr, "https://registry.example") || !strings.Contains(stderr, "golden-skill@") || strings.Contains(stdout, "registry_unreachable_during_install") {
 		t.Fatalf("permissive gate diagnostic does not identify the outage on stderr\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
-	if got := strings.Count(stderr, config.DiagSecurityPosturePermissive); got != 1 {
-		t.Fatalf("permissive posture warning count = %d, want once\n%s", got, stderr)
-	}
+	requireNoPermissivePostureWarning(t, stderr)
+}
+
+// securityPostureDiagnosticOperation reports whether a vector operation kind
+// runs a diagnostic surface that keeps the permissive posture warning.
+func securityPostureDiagnosticOperation(kind string) bool {
+	return kind == "status" || kind == "status-check"
 }
 
 func cliVectorSetsPassableEnvNames(machine map[string]any) bool {
