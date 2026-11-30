@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -117,7 +118,8 @@ func TestEnsureGoToolchainExplicitOverrideAndRefusals(t *testing.T) {
 
 	// Disabled auto-download refuses without network.
 	t.Setenv(EnvDisableAutoToolchain, "1")
-	if _, err := EnsureGoToolchain(context.Background(), home, GoOptions{SkipSystemSearch: true}); err == nil || !strings.Contains(err.Error(), "toolchain_provisioning_disabled") {
+	disabledPins := map[string]goReleasePin{"test-plat": {Version: "1.25.5", Filename: "go.tar.gz", SHA256: strings.Repeat("0", 64)}}
+	if _, err := EnsureGoToolchain(context.Background(), home, GoOptions{SkipSystemSearch: true, Platform: "test-plat", Pins: disabledPins}); err == nil || !strings.Contains(err.Error(), "toolchain_provisioning_disabled") {
 		t.Fatalf("expected disabled refusal, got %v", err)
 	}
 	t.Setenv(EnvDisableAutoToolchain, "")
@@ -208,6 +210,88 @@ func TestEnsureGoToolchainUnpinnedPlatformKeepsTrustedHostGo(t *testing.T) {
 	}
 	if _, err := os.Lstat(StoreRoot(home)); !os.IsNotExist(err) {
 		t.Fatalf("toolchain resolution created manager store state: %v", err)
+	}
+}
+
+// A sealed manager-provisioned root (CIP-0040 step 2) wins over a trusted
+// host Go (step 3) once it exists; the reorder for unpinned platforms must
+// not move the host search ahead of the store on a pinned platform.
+func TestEnsureGoToolchainSealedStoreBeatsTrustedHostGo(t *testing.T) {
+	t.Setenv("CURATOR_GO", "")
+	t.Setenv("GOROOT", "")
+	t.Setenv(EnvDisableAutoToolchain, "")
+	tarBytes, sum := buildTarGz(t, map[string]struct {
+		body []byte
+		mode int64
+	}{
+		"go/bin/go": {body: []byte("#!/bin/sh\necho go1.25.5\n"), mode: 0o755},
+	})
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.URL.Path != "/go1.25.5.test-plat.tar.gz" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(tarBytes)
+	}))
+	defer srv.Close()
+
+	home := t.TempDir()
+	opts := GoOptions{
+		Platform:         "test-plat",
+		BaseURL:          srv.URL,
+		HTTPClient:       srv.Client(),
+		SkipSystemSearch: true,
+		Pins: map[string]goReleasePin{
+			"test-plat": {Version: "1.25.5", Filename: "go1.25.5.test-plat.tar.gz", SHA256: sum},
+		},
+	}
+	sealed, err := EnsureGoToolchain(context.Background(), home, opts)
+	if err != nil {
+		t.Fatalf("provision sealed store: %v", err)
+	}
+
+	trusted := filepath.Join(t.TempDir(), "go", "bin", "go")
+	opts.SkipSystemSearch = false
+	opts.hostSearch = func(context.Context) string { return trusted }
+	got, err := EnsureGoToolchain(context.Background(), home, opts)
+	if err != nil || got != sealed {
+		t.Fatalf("sealed store with a trusted host Go = (%q, %v), want the sealed root %q", got, err, sealed)
+	}
+	if hits != 1 {
+		t.Fatalf("download hits = %d, want the single provisioning download", hits)
+	}
+}
+
+// Host Go candidates are absolute before anything executes: Windows probes
+// only an absolute build-time root (the fixed Unix roots are drive-relative
+// there), and a relative or drive-relative root is dropped on every OS.
+func TestTrustedHostGoCandidatesStayAbsolute(t *testing.T) {
+	absolute := t.TempDir()
+
+	if got := trustedHostGoCandidates("windows", absolute); len(got) != 1 || got[0] != filepath.Clean(absolute) {
+		t.Fatalf("windows candidates with an absolute build root = %q, want only that root", got)
+	}
+	for _, root := range []string{`\usr\local\go`, "usr/local/go", "go", ""} {
+		if got := trustedHostGoCandidates("windows", root); len(got) != 0 {
+			t.Fatalf("windows candidates for build root %q = %q, want none", root, got)
+		}
+	}
+
+	unix := trustedHostGoCandidates("linux", absolute)
+	if len(unix) == 0 || unix[0] != filepath.Clean(absolute) {
+		t.Fatalf("unix candidates = %q, want the build root first", unix)
+	}
+	for _, candidate := range trustedHostGoCandidates("linux", "relative/go") {
+		if !filepath.IsAbs(candidate) {
+			t.Fatalf("unix candidates kept relative root %q", candidate)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		if len(unix) != 1+len(unixTrustedGoRoots) || unix[2] != "/usr/local/go" {
+			t.Fatalf("unix candidates = %q, want the build root and the fixed Unix roots in order", unix)
+		}
 	}
 }
 

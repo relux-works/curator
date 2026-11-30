@@ -629,7 +629,7 @@ func (c cli) cmdProfileExec(cfg *config.Config, args []string) int {
 			resolvedBin = candidate
 		}
 	}
-	proc := exec.Command(resolvedBin, cmdArgs...) // #nosec G204 G702 -- profile exec runs the operator's own argv without a shell; only the verified command root is prepended
+	proc := exec.Command(resolvedBin, cmdArgs...) // #nosec G204 G702 -- profile exec runs the operator's own argv without a shell; a bare name found in the verified command root runs from there, anything else resolves through curator's own PATH
 	proc.Env = env
 	proc.Stdin = os.Stdin
 	proc.Stdout = c.stdout

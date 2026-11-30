@@ -214,29 +214,54 @@ func ResolveGodriverConfig(ctx context.Context, managerHome, privateBase string,
 	return cfg, nil
 }
 
+// unixTrustedGoRoots are the fixed operator-trusted Go roots of CIP-0040
+// step 3. They exist only on Unix: on Windows the same strings are
+// drive-relative, so any user who can create a top-level folder on the
+// current drive could plant a binary there.
+var unixTrustedGoRoots = []string{
+	"/opt/homebrew/opt/go/libexec",
+	"/usr/local/go",
+	"/usr/lib/go",
+	"/usr/local/opt/go/libexec",
+}
+
+// trustedHostGoCandidates returns the absolute Go roots that may be probed on
+// goos, in order: the build-time root, then the fixed Unix roots outside
+// Windows. Relative or drive-relative roots are dropped before anything is
+// executed (protocol/go-toolchain-provisioning.md section 1 step 3: fixed
+// absolute locations).
+func trustedHostGoCandidates(goos, buildRoot string) []string {
+	roots := []string{buildRoot}
+	if goos != "windows" {
+		roots = append(roots, unixTrustedGoRoots...)
+	}
+	candidates := make([]string, 0, len(roots))
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		cleaned := filepath.Clean(root)
+		if !filepath.IsAbs(cleaned) {
+			continue
+		}
+		candidates = append(candidates, cleaned)
+	}
+	return candidates
+}
+
 func findTrustedHostGo(ctx context.Context) string {
 	tested := make(map[string]bool)
 	for _, fam := range godriver.TestedFamilies() {
 		tested[fam] = true
-	}
-	candidates := []string{
-		build.Default.GOROOT,
-		"/opt/homebrew/opt/go/libexec",
-		"/usr/local/go",
-		"/usr/lib/go",
-		"/usr/local/opt/go/libexec",
 	}
 	seen := map[string]bool{}
 	binName := "go"
 	if runtime.GOOS == "windows" {
 		binName = "go.exe"
 	}
-	for _, root := range candidates {
-		if root == "" {
-			continue
-		}
+	for _, root := range trustedHostGoCandidates(runtime.GOOS, build.Default.GOROOT) {
 		resolvedRoot, err := filepath.EvalSymlinks(root)
-		if err != nil {
+		if err != nil || !filepath.IsAbs(resolvedRoot) {
 			continue
 		}
 		if seen[resolvedRoot] {

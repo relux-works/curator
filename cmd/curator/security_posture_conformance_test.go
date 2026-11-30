@@ -133,6 +133,13 @@ func TestSecurityPostureVectorsThroughCLI(t *testing.T) {
 			if source.cfg.SecurityPostureHardened() && strings.Contains(diagnosticOutput, config.DiagSecurityPosturePermissive) {
 				caseT.Fatalf("hardened operation emitted a permissive warning:\n%s", diagnosticOutput)
 			}
+			if source.cfg.SecurityPostureHardened() {
+				for surface, surfaceErr := range map[string]string{"curator status": curatorErr, "env status": envErr} {
+					if strings.Contains(surfaceErr, config.DiagSecurityPosturePermissive) {
+						caseT.Fatalf("hardened %s emitted a permissive warning:\n%s", surface, surfaceErr)
+					}
+				}
+			}
 			if tc.Expected.Outcome == "non-current" {
 				var status struct {
 					NonCurrent      bool `json:"non_current"`
