@@ -198,6 +198,14 @@ func treeDigest(t *testing.T, root string) string {
 // path for which skip reports true.
 func treeDigestFiltered(t *testing.T, root string, skip func(rel string) bool) string {
 	t.Helper()
+	sum := sha256.Sum256([]byte(strings.Join(treeEntriesFiltered(t, root, skip), "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// treeEntriesFiltered lists the sorted digest entries treeDigestFiltered
+// hashes, so a failing comparison can name the paths that changed.
+func treeEntriesFiltered(t *testing.T, root string, skip func(rel string) bool) []string {
+	t.Helper()
 	var entries []string
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -250,8 +258,32 @@ func treeDigestFiltered(t *testing.T, root string, skip func(rel string) bool) s
 		t.Fatal(err)
 	}
 	sort.Strings(entries)
-	sum := sha256.Sum256([]byte(strings.Join(entries, "\n")))
-	return hex.EncodeToString(sum[:])
+	return entries
+}
+
+// treeEntriesChange reports the entries present only before and only after,
+// one per line, for a failure message.
+func treeEntriesChange(before, after []string) string {
+	beforeSet := make(map[string]bool, len(before))
+	for _, entry := range before {
+		beforeSet[entry] = true
+	}
+	afterSet := make(map[string]bool, len(after))
+	for _, entry := range after {
+		afterSet[entry] = true
+	}
+	var lines []string
+	for _, entry := range before {
+		if !afterSet[entry] {
+			lines = append(lines, "- "+entry)
+		}
+	}
+	for _, entry := range after {
+		if !beforeSet[entry] {
+			lines = append(lines, "+ "+entry)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // draftDigestSkipsManagerLocks reports whether a digest-relative path

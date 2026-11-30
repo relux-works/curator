@@ -50,6 +50,15 @@ func buildTarGz(t *testing.T, files map[string]struct {
 	return buf.Bytes(), hex.EncodeToString(sum[:])
 }
 
+// fakeGoBinRel is the archive member EnsureGoToolchain requires on the host
+// OS: provisioning looks for go/bin/go.exe on Windows and go/bin/go elsewhere.
+func fakeGoBinRel() string {
+	if runtime.GOOS == "windows" {
+		return "go/bin/go.exe"
+	}
+	return "go/bin/go"
+}
+
 func TestEnsureGoToolchainProvisionAndReuse(t *testing.T) {
 	t.Setenv("CURATOR_GO", "")
 	t.Setenv("GOROOT", "")
@@ -59,7 +68,7 @@ func TestEnsureGoToolchainProvisionAndReuse(t *testing.T) {
 		body []byte
 		mode int64
 	}{
-		"go/bin/go": {body: []byte("#!/bin/sh\necho go1.25.5\n"), mode: 0o755},
+		fakeGoBinRel(): {body: []byte("#!/bin/sh\necho go1.25.5\n"), mode: 0o755},
 	})
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -87,7 +96,7 @@ func TestEnsureGoToolchainProvisionAndReuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureGoToolchain failed: %v", err)
 	}
-	if !strings.HasSuffix(got, filepath.Join("go", "1.25.5", "test-plat", "go", "bin", "go")) {
+	if !strings.HasSuffix(got, filepath.Join("go", "1.25.5", "test-plat", filepath.FromSlash(fakeGoBinRel()))) {
 		t.Fatalf("unexpected go path: %s", got)
 	}
 	if hits != 1 {
@@ -224,7 +233,7 @@ func TestEnsureGoToolchainSealedStoreBeatsTrustedHostGo(t *testing.T) {
 		body []byte
 		mode int64
 	}{
-		"go/bin/go": {body: []byte("#!/bin/sh\necho go1.25.5\n"), mode: 0o755},
+		fakeGoBinRel(): {body: []byte("#!/bin/sh\necho go1.25.5\n"), mode: 0o755},
 	})
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

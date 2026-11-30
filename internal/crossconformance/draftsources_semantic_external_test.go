@@ -482,10 +482,21 @@ func TestDraftExternalStatusFailsClosedWithoutSource(t *testing.T) {
 	if result.Status != "ok" {
 		t.Fatalf("install = %+v", result)
 	}
-	before := treeDigestFiltered(t, project, nil) + treeDigestFiltered(t, home, func(rel string) bool {
+	skipHomeCacheAndState := func(rel string) bool {
 		return rel == "cache" || strings.HasPrefix(rel, "cache"+string(filepath.Separator)) ||
 			rel == "state" || strings.HasPrefix(rel, "state"+string(filepath.Separator))
-	})
+	}
+	snapshot := func() []string {
+		entries := []string{}
+		for _, entry := range treeEntriesFiltered(t, project, nil) {
+			entries = append(entries, "project "+entry)
+		}
+		for _, entry := range treeEntriesFiltered(t, home, skipHomeCacheAndState) {
+			entries = append(entries, "home "+entry)
+		}
+		return entries
+	}
+	before := snapshot()
 	code, stdout, stderr := runCurator(t, home, configPath, nil, "status", "app")
 	if code == 0 {
 		t.Fatalf("status without the exact source succeeded:\n%s\n%s", stdout, stderr)
@@ -493,11 +504,7 @@ func TestDraftExternalStatusFailsClosedWithoutSource(t *testing.T) {
 	if !strings.Contains(stdout+stderr, "build_repository_source_unavailable") {
 		t.Fatalf("status misses the source-unavailable refusal:\n%s\n%s", stdout, stderr)
 	}
-	after := treeDigestFiltered(t, project, nil) + treeDigestFiltered(t, home, func(rel string) bool {
-		return rel == "cache" || strings.HasPrefix(rel, "cache"+string(filepath.Separator)) ||
-			rel == "state" || strings.HasPrefix(rel, "state"+string(filepath.Separator))
-	})
-	if after != before {
-		t.Fatal("status mutated state")
+	if change := treeEntriesChange(before, snapshot()); change != "" {
+		t.Fatalf("status mutated state:\n%s\nstatus stdout:\n%s\nstatus stderr:\n%s", change, stdout, stderr)
 	}
 }

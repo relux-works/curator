@@ -86,3 +86,6 @@ bd03456b92a7368d90ea74fe6953db10bc188588020683024a6a6b8735a40783	registry-log-en
 bd03456b92a7368d90ea74fe6953db10bc188588020683024a6a6b8735a40783	agent-environment-marker-v3/schema-cases	valid-muse-shared.json	TASK-260917-2tx81l	v3 marker emission requires the separately owned content-hash-v2 implementation; Muse emits the current v2 marker without claiming v3 support.
 
 # rc.14 retains current implementation gaps; historical Muse hash-v2 gaps do not apply.
+# Spec-owed rows: the 2026-11-27 manager-profile amendment changed the prose but not these published cases; remove each row when the selected suite publishes the revised case.
+6f832d813efc768ea154a7d5076b512ab4be6aa9409d92e11469d21ea9bc69f5	manager-config-v2/schema-cases	invalid.json	curator-spec	The case omits only skills_root, which profiles/manager.md made optional on 2026-11-27 (zero-config defaults); the published case and schema still require it. Owed: a curator-spec revision of this case, not an implementation change.
+6f832d813efc768ea154a7d5076b512ab4be6aa9409d92e11469d21ea9bc69f5	manager-config-v3/schema-cases	invalid.json	curator-spec	The case omits only skills_root, which profiles/manager.md made optional on 2026-11-27 (zero-config defaults); the published case and schema still require it. Owed: a curator-spec revision of this case, not an implementation change.
