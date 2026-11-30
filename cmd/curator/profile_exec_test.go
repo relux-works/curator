@@ -48,7 +48,7 @@ func initLocalSkillGitRepo(t *testing.T, files map[string]string) string {
 
 func TestProfileExecWithAndWithoutEnv(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell script fixture")
+		t.Skip("Windows command-root forwarders are not implemented; this POSIX forwarder fixture runs on unix")
 	}
 	source, home := profileHome(t)
 	writeNativeCredentials(t)

@@ -1,6 +1,9 @@
 # An owed implementation is an expected failure, never an accepted deviation.
+# A spec-owed row is the one narrow exception: the published case contradicts a later normative amendment of the same spec,
+# the implementation follows the amendment, and the row names the case revision the spec owes.
 # Rows are scoped to the SHA-256 identity of conformance/v1/manifest.json; candidate-only gaps are absent under rc.13.
-# Remove a row only after its named published case passes its production-entry consumer.
+# Remove a row only after its named published case passes its production-entry consumer, or, for a spec-owed row,
+# when the selected suite publishes the revised case.
 suite_manifest_sha256	family	case_id	owner	reason
 
 bd03456b92a7368d90ea74fe6953db10bc188588020683024a6a6b8735a40783	agent-environment-marker-v3/schema-cases	invalid-empty-backend-version.json	TASK-260917-2tx81l	v2 content-hash reader support is owned by TASK-260917-2tx81l; this family is not implemented in this task.

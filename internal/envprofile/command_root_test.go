@@ -48,7 +48,7 @@ func buildTestTarGz(t *testing.T, files map[string][]byte) ([]byte, string) {
 
 func TestProfileCommandRootScriptAndAquaToolAndFragmentV9(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("POSIX script/forwarder test")
+		t.Skip("Windows command-root forwarders are not implemented; this POSIX forwarder fixture runs on unix")
 	}
 	home := gitFixtureHome(t)
 	pinHomes(t)
