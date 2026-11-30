@@ -810,29 +810,29 @@ awk -F'\t' '$3 == "scoped" {print}' "$CLASSES" >"$SCOPED/rows.tsv"
 scope_row_count=$(awk 'END {print NR + 0}' "$SCOPED/rows.tsv")
 scope_controlled_count=0
 scoped_inventory_is() {
-	local expected_total="$1" expected_host="$2" expected_opt_in="$3" expected_platform="$4" inventory_file="$5"
-	awk -F'\t' -v total="$expected_total" -v host="$expected_host" -v opt_in="$expected_opt_in" -v platform="$expected_platform" '
-		$3 == "scoped" { rows++; if ($1 == "host-capability") host_rows++; else if ($1 == "opt-in") opt_in_rows++; else if ($1 == "platform-control") platform_rows++ }
-		END { exit !(rows + 0 == total && host_rows + 0 == host && opt_in_rows + 0 == opt_in && platform_rows + 0 == platform) }
+	local expected_total="$1" expected_host="$2" expected_opt_in="$3" expected_platform="$4" expected_stage="$5" inventory_file="$6"
+	awk -F'\t' -v total="$expected_total" -v host="$expected_host" -v opt_in="$expected_opt_in" -v platform="$expected_platform" -v stage="$expected_stage" '
+		$3 == "scoped" { rows++; if ($1 == "host-capability") host_rows++; else if ($1 == "opt-in") opt_in_rows++; else if ($1 == "platform-control") platform_rows++; else if ($1 == "stage-deferred") stage_rows++ }
+		END { exit !(rows + 0 == total && host_rows + 0 == host && opt_in_rows + 0 == opt_in && platform_rows + 0 == platform && stage_rows + 0 == stage) }
 	' "$inventory_file"
 }
-assert 'operative shipped-table pin is exactly 30 scoped rows (23 host-capability + 2 opt-in + 5 platform-control)' 0 \
-	scoped_inventory_is 30 23 2 5 "$CLASSES"
-assert 'the scoped-row control inventory matches its frozen 30/23/2/5 composition' 0 \
-	scoped_inventory_is 30 23 2 5 "$SCOPED/rows.tsv"
+assert 'operative shipped-table pin is exactly 32 scoped rows (23 host-capability + 2 opt-in + 5 platform-control + 2 stage-deferred)' 0 \
+	scoped_inventory_is 32 23 2 5 2 "$CLASSES"
+assert 'the scoped-row control inventory matches its frozen 32/23/2/5/2 composition' 0 \
+	scoped_inventory_is 32 23 2 5 2 "$SCOPED/rows.tsv"
 cp "$SCOPED/rows.tsv" "$SCOPED/count-plus.tsv"
 awk -F'\t' '$1 == "host-capability" && $3 == "scoped" {print; found=1; exit} END {if (!found) exit 1}' \
 	"$SCOPED/rows.tsv" >>"$SCOPED/count-plus.tsv"
-assert 'plus-one control is exactly 31 scoped rows (24 host-capability + 2 opt-in + 5 platform-control)' 0 \
-	scoped_inventory_is 31 24 2 5 "$SCOPED/count-plus.tsv"
+assert 'plus-one control is exactly 33 scoped rows (24 host-capability + 2 opt-in + 5 platform-control + 2 stage-deferred)' 0 \
+	scoped_inventory_is 33 24 2 5 2 "$SCOPED/count-plus.tsv"
 assert 'exact-count check rejects a plus-one scoped row' 1 \
-	scoped_inventory_is 30 23 2 5 "$SCOPED/count-plus.tsv"
+	scoped_inventory_is 32 23 2 5 2 "$SCOPED/count-plus.tsv"
 awk -F'\t' '$1 == "host-capability" && $3 == "scoped" && !removed {removed=1; next} {print} END {if (!removed) exit 1}' \
 	"$SCOPED/rows.tsv" >"$SCOPED/count-minus.tsv"
-assert 'minus-one control is exactly 29 scoped rows (22 host-capability + 2 opt-in + 5 platform-control)' 0 \
-	scoped_inventory_is 29 22 2 5 "$SCOPED/count-minus.tsv"
+assert 'minus-one control is exactly 31 scoped rows (22 host-capability + 2 opt-in + 5 platform-control + 2 stage-deferred)' 0 \
+	scoped_inventory_is 31 22 2 5 2 "$SCOPED/count-minus.tsv"
 assert 'exact-count check rejects a removed scoped row' 1 \
-	scoped_inventory_is 30 23 2 5 "$SCOPED/count-minus.tsv"
+	scoped_inventory_is 32 23 2 5 2 "$SCOPED/count-minus.tsv"
 while IFS="$(printf '\t')" read -r scope_class scope_pattern scope_policy scope_note scope_pkg scope_test scope_goos scope_cap; do
 	scope_reason="${scope_pattern#^}"; scope_reason="${scope_reason%\$}"
 	scope_control_goos=windows

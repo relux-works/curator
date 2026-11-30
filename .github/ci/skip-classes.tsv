@@ -68,8 +68,6 @@ platform-control	POSIX post-install launch fixture	allow	a POSIX post-install fi
 platform-control	shell sentinel is Unix-only	allow	the sentinel exists on unix only
 platform-control	test transport wrapper is POSIX-only	allow	the fixture uses a POSIX shell wrapper; native admission remains covered on Windows
 platform-control	^PATH git shell shim requires Unix; corrupt [.]git row runs on all platforms$	allow	the two unexpected-exit fixtures execute a POSIX PATH shim on Unix; the real corrupt-.git refusal and positive install rows run on Windows
-stage-deferred	^Windows command-root forwarders are not implemented; this POSIX forwarder fixture runs on unix$	scoped	command roots write POSIX forwarders on every host and the Windows forwarder is owed (profile-command-roots-v1 publishes Windows records); this is owed Windows behaviour, not a platform control, and the test asserts nothing on Windows until that stage lands	cmd/curator	TestProfileExecWithAndWithoutEnv	windows	-
-stage-deferred	^Windows command-root forwarders are not implemented; this POSIX forwarder fixture runs on unix$	scoped	command roots write POSIX forwarders on every host and the Windows forwarder is owed (profile-command-roots-v1 publishes Windows records); this is owed Windows behaviour, not a platform control, and the test asserts nothing on Windows until that stage lands	internal/envprofile	TestProfileCommandRootScriptAndAquaToolAndFragmentV9	windows	-
 platform-control	local TLS fixture relies on the platform Git shipped on Unix CI	allow	the fixture serves HTTPS from a local certificate the Unix CI Git trusts; the broker's own admission and prompt boundary stay asserted on Windows
 platform-control	controlled launcher symlink is a Unix regression fixture	allow	the launcher symlink fixture is asserted on unix runners
 platform-control	hard-link count is enforced by the native Windows protected-root backend	allow	the generic hard-link fixture is replaced by the native Windows backend case
@@ -152,9 +150,14 @@ opt-in	cross-check env not set	allow	enabled by an explicit developer environmen
 opt-in	hashes the whole host GOROOT	allow	a whole-GOROOT probe, not part of the gate
 
 # --- deferred delivery stages -------------------------------------------------
-# No stage is currently deferred. BUG-260916-2f3xbf's Windows pnpm deferral was
-# the only row here; it was removed when the bug landed and the two real-pnpm
-# cases became required on windows-latest.
+# BUG-260916-2f3xbf's Windows pnpm deferral was removed when the bug landed and
+# the two real-pnpm cases became required on windows-latest.
+# Windows command-root exports: profile command roots publish POSIX forwarders
+# and extensionless executables on every host, while the command-roots protocol
+# defines Windows <name>.cmd and <name>.exe exports. Until that stage lands, the
+# two command-root tests below skip on Windows only; remove both rows with it.
+stage-deferred	^Windows command-root forwarders are not implemented; this POSIX forwarder fixture runs on unix$	scoped	owed stage: Windows command-root exports; command roots publish POSIX forwarders and extensionless executables on every host, while profile-command-roots-v1 defines Windows <name>.cmd and <name>.exe exports; this is owed Windows behaviour, not a platform control, and the test asserts nothing on Windows until that stage lands	cmd/curator	TestProfileExecWithAndWithoutEnv	windows	-
+stage-deferred	^Windows command-root forwarders are not implemented; this POSIX forwarder fixture runs on unix$	scoped	owed stage: Windows command-root exports; command roots publish POSIX forwarders and extensionless executables on every host, while profile-command-roots-v1 defines Windows <name>.cmd and <name>.exe exports; this is owed Windows behaviour, not a platform control, and the test asserts nothing on Windows until that stage lands	internal/envprofile	TestProfileCommandRootScriptAndAquaToolAndFragmentV9	windows	-
 
 # --- go test plumbing -------------------------------------------------------
 helper-process	helper process	allow	the go test helper-process re-exec pattern
