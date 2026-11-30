@@ -273,7 +273,105 @@ func TestEnsureGoToolchainSealedStoreBeatsTrustedHostGo(t *testing.T) {
 	}
 }
 
-// Host Go candidates are absolute before anything executes: Windows probes
+// The trusted host probe selects a root by the family in its VERSION file and
+// never runs the candidate go binary: a binary that would leave a marker when
+// executed is selected without leaving one. A root is skipped when VERSION is
+// missing, is not a regular file, names an untested family, or when bin/go is
+// absent; each skip case alone yields no selection, and the tested root after
+// them is still found. Limit: the no-execution check is observable only where
+// the planted script can run (it cannot on Windows), and a control run of that
+// script there proves the marker appears when it does run.
+func TestTrustedHostGoReadsVersionWithoutExecuting(t *testing.T) {
+	binRel := filepath.FromSlash(fakeGoBinRel())
+	binName := filepath.Base(binRel)
+	tested := map[string]bool{"1.25": true}
+	makeRoot := func(version string, versionIsDir, withBin bool) string {
+		t.Helper()
+		root := t.TempDir()
+		if withBin {
+			bin := filepath.Join(root, "bin", binName)
+			if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			script := "#!/bin/sh\n: > \"$0.ran\"\necho 'go version go1.25.5 test/plat'\n"
+			if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		switch {
+		case versionIsDir:
+			if err := os.Mkdir(filepath.Join(root, "VERSION"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		case version != "":
+			if err := os.WriteFile(filepath.Join(root, "VERSION"), []byte(version), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return root
+	}
+	resolvedBin := func(root string) string {
+		t.Helper()
+		resolved, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(resolved, "bin", binName)
+	}
+
+	skipped := map[string]string{
+		"missing VERSION":    makeRoot("", false, true),
+		"VERSION directory":  makeRoot("", true, true),
+		"untested family":    makeRoot("go1.10.8\ntime 2020-01-01T00:00:00Z\n", false, true),
+		"devel VERSION":      makeRoot("devel go1.25-abcdef\n", false, true),
+		"no bin/go":          makeRoot("go1.25.5\n", false, false),
+		"family on line two": makeRoot("release\ngo1.25.5\n", false, true),
+	}
+	good := makeRoot("go1.25.5\ntime 2025-12-02T00:00:00Z\n", false, true)
+
+	ctx := context.Background()
+	for name, root := range skipped {
+		if got := trustedHostGoIn(ctx, []string{root}, binName, tested); got != "" {
+			t.Fatalf("%s: selected %q, want the root skipped", name, got)
+		}
+	}
+	if got := trustedHostGoIn(ctx, []string{good}, binName, tested); got != resolvedBin(good) {
+		t.Fatalf("tested root alone: selected %q, want %q", got, resolvedBin(good))
+	}
+	ordered := []string{}
+	for _, root := range skipped {
+		ordered = append(ordered, root)
+	}
+	ordered = append(ordered, good)
+	if got := trustedHostGoIn(ctx, ordered, binName, tested); got != resolvedBin(good) {
+		t.Fatalf("skipped roots first: selected %q, want %q", got, resolvedBin(good))
+	}
+	for _, root := range ordered {
+		marker := filepath.Join(root, "bin", binName+".ran")
+		if _, err := os.Lstat(marker); !os.IsNotExist(err) {
+			t.Fatalf("candidate binary in %s was executed (marker err=%v)", root, err)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		// Control: the planted binary does leave its marker when it runs, so an
+		// absent marker above means the probe did not run it.
+		control := makeRoot("go1.25.5\n", false, true)
+		controlBin := filepath.Join(control, "bin", binName)
+		if out, err := exec.Command(controlBin).CombinedOutput(); err != nil { // #nosec G204 -- test-planted script
+			t.Fatalf("control script did not run: %v\n%s", err, out)
+		}
+		if _, err := os.Lstat(controlBin + ".ran"); err != nil {
+			t.Fatalf("control script left no marker: %v", err)
+		}
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if got := trustedHostGoIn(cancelled, []string{good}, binName, tested); got != "" {
+		t.Fatalf("cancelled probe selected %q, want none", got)
+	}
+}
+
+// Host Go candidates are absolute before anything is read: Windows probes
 // only an absolute build-time root (the fixed Unix roots are drive-relative
 // there), and a relative or drive-relative root is dropped on every OS.
 func TestTrustedHostGoCandidatesStayAbsolute(t *testing.T) {

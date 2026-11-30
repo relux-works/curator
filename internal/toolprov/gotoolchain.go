@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"go/build"
+	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -70,7 +70,13 @@ type GoOptions struct {
 	hostSearch func(context.Context) string
 }
 
-var goVersionFamilyRe = regexp.MustCompile(`go version go(1\.[0-9]+)(?:\.[0-9]+)?`)
+// goRootVersionFamilyRe reads the release family from the first line of a Go
+// root's VERSION file (for example "go1.25.5" -> "1.25").
+var goRootVersionFamilyRe = regexp.MustCompile(`^go(1\.[0-9]+)(?:\.[0-9]+)?`)
+
+// goRootVersionReadLimit bounds the VERSION read; release files are a few
+// dozen bytes.
+const goRootVersionReadLimit = 4096
 
 // EnsureGoToolchain implements CIP-0040 toolchain resolution:
 //  1. If CURATOR_GO or GOROOT is explicitly set in the environment, returns ""
@@ -227,8 +233,8 @@ var unixTrustedGoRoots = []string{
 
 // trustedHostGoCandidates returns the absolute Go roots that may be probed on
 // goos, in order: the build-time root, then the fixed Unix roots outside
-// Windows. Relative or drive-relative roots are dropped before anything is
-// executed (protocol/go-toolchain-provisioning.md section 1 step 3: fixed
+// Windows. Relative or drive-relative roots are dropped before any candidate
+// file is read (protocol/go-toolchain-provisioning.md section 1 step 3: fixed
 // absolute locations).
 func trustedHostGoCandidates(goos, buildRoot string) []string {
 	roots := []string{buildRoot}
@@ -254,12 +260,27 @@ func findTrustedHostGo(ctx context.Context) string {
 	for _, fam := range godriver.TestedFamilies() {
 		tested[fam] = true
 	}
-	seen := map[string]bool{}
 	binName := "go"
 	if runtime.GOOS == "windows" {
 		binName = "go.exe"
 	}
-	for _, root := range trustedHostGoCandidates(runtime.GOOS, build.Default.GOROOT) {
+	return trustedHostGoIn(ctx, trustedHostGoCandidates(runtime.GOOS, build.Default.GOROOT), binName, tested)
+}
+
+// trustedHostGoIn returns the Go executable of the first candidate root whose
+// VERSION file names a tested release family. It reads files only and never
+// executes a candidate: running the host go command from a read-only or
+// dry-run path would write Go telemetry counters into the operator's user
+// configuration directory and could switch toolchains on the caller's working
+// directory (protocol/go-toolchain-provisioning.md section 1 step 3 names
+// fixed roots and tested families, not a process probe). A root without a
+// regular bin/go and a regular VERSION file is skipped.
+func trustedHostGoIn(ctx context.Context, roots []string, binName string, tested map[string]bool) string {
+	seen := map[string]bool{}
+	for _, root := range roots {
+		if ctx.Err() != nil {
+			return ""
+		}
 		resolvedRoot, err := filepath.EvalSymlinks(root)
 		if err != nil || !filepath.IsAbs(resolvedRoot) {
 			continue
@@ -273,14 +294,35 @@ func findTrustedHostGo(ctx context.Context) string {
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		out, err := exec.CommandContext(ctx, goBin, "version").Output() // #nosec G204 -- fixed trusted GOROOT candidate
-		if err != nil {
-			continue
-		}
-		m := goVersionFamilyRe.FindStringSubmatch(strings.TrimSpace(string(out)))
-		if len(m) >= 2 && tested[m[1]] {
+		family, ok := goRootVersionFamily(resolvedRoot)
+		if ok && tested[family] {
 			return goBin
 		}
 	}
 	return ""
+}
+
+// goRootVersionFamily reads the release family from root/VERSION. The file
+// must be a regular file; its first line must start with goMAJOR.MINOR.
+func goRootVersionFamily(root string) (string, bool) {
+	versionPath := filepath.Join(root, "VERSION")
+	info, err := os.Lstat(versionPath)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	file, err := os.Open(versionPath) // #nosec G304 -- VERSION inside a fixed trusted GOROOT candidate
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = file.Close() }()
+	content, err := io.ReadAll(io.LimitReader(file, goRootVersionReadLimit))
+	if err != nil {
+		return "", false
+	}
+	firstLine, _, _ := strings.Cut(string(content), "\n")
+	m := goRootVersionFamilyRe.FindStringSubmatch(strings.TrimSpace(firstLine))
+	if len(m) < 2 {
+		return "", false
+	}
+	return m[1], true
 }
