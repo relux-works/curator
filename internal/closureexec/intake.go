@@ -186,6 +186,17 @@ func NewCaptureStore(root string) (*CaptureStore, error) {
 // links and special nodes. The canonical tree digest covers every path, size,
 // and file digest.
 func (s *CaptureStore) CaptureTree(origin, source string) (*SourceTreeHandle, error) {
+	return s.captureTree(origin, source, treePublication{thaw: restoreTreeDirMutable, rename: renameTreeNoReplace, seal: markTreeDirImmutable, reseal: sealPinnedCapture})
+}
+
+type treePublication struct {
+	thaw   func(string) error
+	rename func(string, string) error
+	seal   func(string) error
+	reseal func(*os.Root) error
+}
+
+func (s *CaptureStore) captureTree(origin, source string, publish treePublication) (*SourceTreeHandle, error) {
 	if s == nil || origin == "" {
 		return nil, fmt.Errorf("invalid tree capture request")
 	}
@@ -284,10 +295,10 @@ func (s *CaptureStore) CaptureTree(origin, source string) (*SourceTreeHandle, er
 	// immutable. renameTreeNoReplace makes the target collision decision at the
 	// syscall, so an existing digest target is never overwritten after a racy
 	// precheck.
-	if err = restoreTreeDirMutable(tmp); err != nil {
+	if err = publish.thaw(tmp); err != nil {
 		return nil, err
 	}
-	if err = renameTreeNoReplace(tmp, target); err != nil {
+	if err = publish.rename(tmp, target); err != nil {
 		// A digest-named directory that already exists is a possible reuse.
 		// VerifyAtUse below re-proves its complete immutable identity; other
 		// target shapes retain the publication error.
@@ -295,11 +306,17 @@ func (s *CaptureStore) CaptureTree(origin, source string) (*SourceTreeHandle, er
 		if statErr != nil || !targetInfo.IsDir() || targetInfo.Mode()&os.ModeSymlink != 0 {
 			return nil, err
 		}
+		if !treeDirIsImmutable(targetInfo) {
+			if err := recoverCaptureSeal(tmp, target, targetInfo, publish.reseal); err != nil {
+				return nil, failure("closure_derivation_drift", "cannot recover capture %s; stop users of this store, quarantine the affected digest directory and retry from the original source: %v", filepath.Base(target), err)
+			}
+		}
 	} else {
 		tmp = ""
-		if err = markTreeDirImmutable(target); err != nil {
-			_ = removeOwnedTree(target)
-			return nil, err
+		if err = publish.seal(target); err != nil {
+			// A second publisher may already be validating this same inode.
+			// Leave it for verified recovery instead of deleting a shared path.
+			return nil, fmt.Errorf("sealing published capture: %w; retry from the original source", err)
 		}
 	}
 	handle := &SourceTreeHandle{store: s, id: string(idValue), path: target, digest: digest, size: total, files: files}

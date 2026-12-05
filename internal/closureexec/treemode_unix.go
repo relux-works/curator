@@ -5,6 +5,7 @@ package closureexec
 import (
 	"io/fs"
 	"os"
+	"syscall"
 )
 
 // markTreeDirImmutable removes the write bits from one directory of an
@@ -24,4 +25,10 @@ func treeDirIsImmutable(info fs.FileInfo) bool {
 // restoreTreeDirMutable undoes markTreeDirImmutable for cleanup.
 func restoreTreeDirMutable(path string) error {
 	return os.Chmod(path, 0o700) // #nosec G302 -- cleanup must restore owner traversal before removal.
+}
+
+// Recovery can prove an operation-private copy only with positive link-count evidence.
+func captureLeafHasSingleLink(info fs.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st != nil && st.Nlink == 1
 }

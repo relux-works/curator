@@ -1164,3 +1164,16 @@ Adoption refuses a missing command, a symlink or special file, or different
 bytes. If the bytes differ, inspect and preserve that entry yourself; choose a
 different PATH-visible user-bin directory with `CURATOR_GLOBAL_USER_BIN` if
 Curator should publish alongside it.
+
+## Interrupted capture publication
+
+On Unix a crash after a protected source tree is renamed into its digest location
+can leave its top directory writable. Retry the original capture. If the root
+has the publisher's temporary mode and the complete directory inventory, member
+modes and file bytes match a fresh capture, Curator reseals that same directory
+and verifies the handle before returning it. Temporary staging directories from
+a crash before the rename do not qualify as published objects.
+
+If verification refuses, stop users of the store, quarantine the affected digest
+directory for inspection, and retry the capture from the trusted original source.
+Do not bless a changed tree by manually marking it read-only.
