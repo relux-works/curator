@@ -1,13 +1,17 @@
 package runtimestore
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/relux-works/curator/internal/stateread"
 )
 
-// Both live inventories and direct cleanup must refuse a linked scope or bin.
+// Both inventories and direct cleanup refuse unsafe routes. Inventory errors
+// retain the requested bin path and the reason its route could not be read.
 // All destinations are empty fixture directories; a real missing bin stays harmless.
 func TestManagedShimDirectoryRoute(t *testing.T) {
 	for _, shape := range []string{"normal", "missing", "internal-link", "external-link", "scope-link", "regular-file", "dangling"} {
@@ -57,12 +61,13 @@ func TestManagedShimDirectoryRoute(t *testing.T) {
 				}
 			}
 			for _, check := range []struct {
-				name string
-				run  func() error
+				name      string
+				inventory bool
+				run       func() error
 			}{
-				{"ordinary inventory", func() error { _, err := ManagedShimsIn(bin, GlobalCanonicalShim, "unix", nil); return err }},
-				{"enforced inventory", func() error { _, err := ManagedEnforcedShimsIn(bin, GlobalCanonicalShim, "unix"); return err }},
-				{"direct cleanup", func() error { return RemoveStaleShims(bin, nil, "unix") }},
+				{"ordinary inventory", true, func() error { _, err := ManagedShimsIn(bin, GlobalCanonicalShim, "unix", nil); return err }},
+				{"enforced inventory", true, func() error { _, err := ManagedEnforcedShimsIn(bin, GlobalCanonicalShim, "unix"); return err }},
+				{"direct cleanup", false, func() error { return RemoveStaleShims(bin, nil, "unix") }},
 			} {
 				t.Run(check.name, func(t *testing.T) {
 					err := check.run()
@@ -72,6 +77,12 @@ func TestManagedShimDirectoryRoute(t *testing.T) {
 						}
 					} else if err == nil || !strings.Contains(err.Error(), "unsafe managed shim directory") {
 						t.Fatalf("expected managed directory refusal, got %v", err)
+					} else if check.inventory {
+						var readErr *stateread.Error
+						if !errors.As(err, &readErr) || readErr.Kind != stateread.KindUnreadable ||
+							readErr.Path != bin || errors.Unwrap(readErr) == nil {
+							t.Fatalf("expected unreadable inventory for %q with route failure, got %v", bin, err)
+						}
 					}
 				})
 			}

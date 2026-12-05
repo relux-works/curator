@@ -71,11 +71,20 @@ func CheckShimDirectory(binDir string) error {
 	return dir.Close()
 }
 
+// shimDirectoryEntries reports failures against the requested inventory. Its
+// cause retains the component or enumeration error from the pinned route.
 func shimDirectoryEntries(binDir string) ([]fs.DirEntry, error) {
 	dir, err := openShimDirectory(binDir)
-	if err != nil || dir == nil {
-		return nil, err
+	if err != nil {
+		return nil, stateread.UnusableError(binDir, err)
+	}
+	if dir == nil {
+		return nil, nil
 	}
 	defer func() { _ = dir.Close() }()
-	return fs.ReadDir(dir.FS(), ".")
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return nil, stateread.UnusableError(binDir, err)
+	}
+	return entries, nil
 }
