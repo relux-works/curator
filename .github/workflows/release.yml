@@ -5,6 +5,7 @@ on:
     tags: ["v*"]
 
 permissions:
+  actions: read
   contents: write
   id-token: write
   attestations: write
@@ -28,6 +29,12 @@ jobs:
 
       - name: Verify versioned Go install compatibility
         run: bash .github/ci/release-source-gate.sh go.mod "$GITHUB_SHA" refs/remotes/origin/main
+
+      - name: Require successful main CI on the peeled tag commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROSE_AIR_RUNNER: ${{ vars.ROSE_AIR_RUNNER }}
+        run: go run ./tools/releaseci "$(git rev-parse --verify "$GITHUB_SHA^{commit}")"
 
       - uses: sigstore/cosign-installer@v3
 

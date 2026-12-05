@@ -1,5 +1,24 @@
 # CI Gates and Tooling
 
+## Publishing a tag
+
+Before tagging, wait for the proposed commit's **push to main** to finish CI,
+the cold repository builds, the unprivileged Linux process sweep, and the macOS
+post-landing mutation tests. The release workflow checks all four workflows at
+the peeled tag commit, even if a newer commit is now on main. A green PR,
+manual run, branch tip, or workflow summary alone cannot qualify a release.
+
+The gate reads the job names and matrices from the tagged workflows. Every
+required job must have completed successfully in the same full run attempt.
+Only the three dispatch-only diagnostic jobs and a disabled Rose Air runner
+may skip. Unavailable, partial, duplicated, stale, queued or ambiguous
+evidence stops publication. Rerun **all** jobs of a failed or partial main
+run, then retry the release workflow on the unchanged tag. A main run missing
+entirely must be addressed before a release; do not substitute another SHA.
+When adding a workflow, classify it in `tools/releaseci`. The offline policy
+and API fixture tests are `go test ./tools/releaseci`.
+
+
 Every gate below is a script under `.github/ci/`, called directly by [../.github/workflows/ci.yml](../.github/workflows/ci.yml) and mirrored by a `make` target for local use. CI calls the scripts directly because `make` is not guaranteed on Windows runners. Each gate writes its raw stream and report under `EVIDENCE` (default `.temp/ci-evidence/`). CI uploads these artifacts per runner, allowing verification against the run that produced them.
 
 | Tool | What it gates | How to run it | Where its output goes |

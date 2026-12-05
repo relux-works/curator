@@ -108,6 +108,9 @@ cp "$RELEASE_WORKFLOW" "$WORK/release-without-source-gate.yml"
 sed -i.bak '/run: bash \.github\/ci\/release-source-gate\.sh go\.mod/d' "$WORK/release-without-source-gate.yml"
 assert 'workflow checker rejects a missing release ancestry gate' 1 bash "$RWG" "$WORKFLOW" "$WORK/release-without-source-gate.yml"
 
+sed '/run: go run \.\/tools\/releaseci /d' "$RELEASE_WORKFLOW" >"$WORK/release-without-ci-gate.yml"
+assert 'workflow checker rejects a missing exact-commit CI gate' 1 bash "$RWG" "$WORKFLOW" "$WORK/release-without-ci-gate.yml"
+
 awk '
 	!inserted && /^[[:space:]]*steps:/ {
 		print
