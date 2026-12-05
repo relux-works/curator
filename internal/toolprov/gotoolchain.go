@@ -1,12 +1,14 @@
 package toolprov
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"go/build"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -72,7 +74,7 @@ type GoOptions struct {
 
 // goRootVersionFamilyRe reads the release family from the first line of a Go
 // root's VERSION file (for example "go1.25.5" -> "1.25").
-var goRootVersionFamilyRe = regexp.MustCompile(`^go(1\.[0-9]+)(?:\.[0-9]+)?`)
+var goRootVersionFamilyRe = regexp.MustCompile(`^go(1\.(?:0|[1-9][0-9]*))(?:(?:\.(?:0|[1-9][0-9]*))|(?:beta|rc)[1-9][0-9]*)?$`)
 
 // goRootVersionReadLimit bounds the VERSION read; release files are a few
 // dozen bytes.
@@ -294,6 +296,13 @@ func trustedHostGoIn(ctx context.Context, roots []string, binName string, tested
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
+		if runtime.GOOS != "windows" {
+			// This is an absolute path: LookPath checks effective execute access
+			// without searching PATH or invoking the candidate.
+			if _, err := exec.LookPath(goBin); err != nil {
+				continue
+			}
+		}
 		family, ok := goRootVersionFamily(resolvedRoot)
 		if ok && tested[family] {
 			return goBin
@@ -303,7 +312,7 @@ func trustedHostGoIn(ctx context.Context, roots []string, binName string, tested
 }
 
 // goRootVersionFamily reads the release family from root/VERSION. The file
-// must be a regular file; its first line must start with goMAJOR.MINOR.
+// must be regular; the entire first line must name a supported release form.
 func goRootVersionFamily(root string) (string, bool) {
 	versionPath := filepath.Join(root, "VERSION")
 	info, err := os.Lstat(versionPath)
@@ -315,12 +324,12 @@ func goRootVersionFamily(root string) (string, bool) {
 		return "", false
 	}
 	defer func() { _ = file.Close() }()
-	content, err := io.ReadAll(io.LimitReader(file, goRootVersionReadLimit))
-	if err != nil {
+	line, err := bufio.NewReaderSize(file, goRootVersionReadLimit).ReadSlice('\n')
+	if err != nil && err != io.EOF {
 		return "", false
 	}
-	firstLine, _, _ := strings.Cut(string(content), "\n")
-	m := goRootVersionFamilyRe.FindStringSubmatch(strings.TrimSpace(firstLine))
+	firstLine := strings.TrimSuffix(strings.TrimSuffix(string(line), "\n"), "\r")
+	m := goRootVersionFamilyRe.FindStringSubmatch(firstLine)
 	if len(m) < 2 {
 		return "", false
 	}

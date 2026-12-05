@@ -327,12 +327,35 @@ func TestTrustedHostGoReadsVersionWithoutExecuting(t *testing.T) {
 		"no bin/go":          makeRoot("go1.25.5\n", false, false),
 		"family on line two": makeRoot("release\ngo1.25.5\n", false, true),
 	}
+	// Each rejected first candidate must leave the following working root eligible.
+	skipped["malformed family suffix"] = makeRoot("go1.25junk\n", false, true)
+	skipped["malformed patch suffix"] = makeRoot("go1.25.5bad\n", false, true)
+	skipped["truncated line"] = makeRoot("go1.25.5"+strings.Repeat(" ", goRootVersionReadLimit)+"bad\n", false, true)
+	if runtime.GOOS != "windows" {
+		noExec := makeRoot("go1.25.5\n", false, true)
+		if err := os.Chmod(resolvedBin(noExec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		skipped["bin/go not executable"] = noExec
+	}
 	good := makeRoot("go1.25.5\ntime 2025-12-02T00:00:00Z\n", false, true)
 
 	ctx := context.Background()
 	for name, root := range skipped {
-		if got := trustedHostGoIn(ctx, []string{root}, binName, tested); got != "" {
-			t.Fatalf("%s: selected %q, want the root skipped", name, got)
+		t.Run(name, func(t *testing.T) {
+			if got := trustedHostGoIn(ctx, []string{root}, binName, tested); got != "" {
+				t.Fatalf("selected %q, want the root skipped", got)
+			}
+			if got := trustedHostGoIn(ctx, []string{root, good}, binName, tested); got != resolvedBin(good) {
+				t.Fatalf("selected %q, want the working fallback %q", got, resolvedBin(good))
+			}
+		})
+	}
+	// The driver admits official beta/RC versions; VERSION may use CRLF or end at EOF.
+	for _, version := range []string{"go1.25beta1\r\n", "go1.25rc2", "go1.25"} {
+		root := makeRoot(version, false, true)
+		if got := trustedHostGoIn(ctx, []string{root}, binName, tested); got != resolvedBin(root) {
+			t.Fatalf("tested release %q: selected %q, want %q", version, got, resolvedBin(root))
 		}
 	}
 	if got := trustedHostGoIn(ctx, []string{good}, binName, tested); got != resolvedBin(good) {
