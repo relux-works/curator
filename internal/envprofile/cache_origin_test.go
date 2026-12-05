@@ -250,7 +250,6 @@ func TestDescriptorPipelineSpellingsReachFetchURL(t *testing.T) {
 		"https://github.com/UPPER/Repo.git",
 		"https://github.com/Org/nested/deeper/repo.git",
 		"  https://github.com/Org/repo.git  ",
-		"https://name@github.com/Org/repo.git",
 		"http://example.invalid/org/repo.git",
 		"git://example.invalid/org/repo.git",
 		"HTTPS://example.invalid/org/repo.git",

@@ -2001,7 +2001,7 @@ func sourceKindRefusal(what, spelling string) error {
 	if isFileRemote(strings.TrimSpace(spelling)) {
 		return fmt.Errorf("%s: file:// git sources carry no network identity and are not accepted", DiagSourceInvalid)
 	}
-	return fmt.Errorf("%s: %s %q is neither a git source nor a path", DiagSourceInvalid, what, spelling)
+	return fmt.Errorf("%s: %s %q is neither a git source nor a path", DiagSourceInvalid, what, identity.DisplaySource(spelling))
 }
 
 // installOperandKind classifies a `profile install <git-url|path>` operand

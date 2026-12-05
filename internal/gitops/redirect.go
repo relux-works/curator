@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/relux-works/curator/internal/identity"
 )
 
 // RedirectError reports that git followed an HTTP redirect away from the
@@ -19,7 +21,7 @@ type RedirectError struct {
 }
 
 func (e *RedirectError) Error() string {
-	return fmt.Sprintf("git was redirected from %s to %s", e.Endpoint, e.Target)
+	return fmt.Sprintf("git was redirected from %s to %s", identity.DisplaySource(e.Endpoint), identity.DisplaySource(e.Target))
 }
 
 // redirectWarning is the line git's HTTP transport writes to standard error
@@ -63,7 +65,7 @@ func runCapturingStderr(dir string, args ...string) (string, string, error) {
 		if detail == "" {
 			detail = strings.TrimSpace(stdout.String())
 		}
-		return "", "", fmt.Errorf("git %s failed: %w", strings.Join(args, " "), &processError{cause: err, detail: detail})
+		return "", "", gitProcessFailure(args, err, detail)
 	}
 	return strings.TrimSpace(stdout.String()), stderr.String(), nil
 }

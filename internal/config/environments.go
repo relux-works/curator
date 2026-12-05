@@ -694,6 +694,9 @@ func parseOverlay(raw any, label string) (OverlayDeclaration, error) {
 	// taking it as local.
 	switch identity.ClassifySource(source) {
 	case identity.SourceGit:
+		if err := identity.CheckUserinfo(source); err != nil {
+			return OverlayDeclaration{}, verr.New(label+".source", "%v", err)
+		}
 		if forms != 1 {
 			return OverlayDeclaration{}, verr.New(label, "a git overlay requires exactly one of range, tag, or revision")
 		}

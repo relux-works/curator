@@ -456,7 +456,7 @@ func projectAttempt(cfg *config.Config, projectRoot, alias string, opts Options,
 		sort.Strings(names)
 		for _, name := range names {
 			result.Messages = append(result.Messages, fmt.Sprintf(
-				"%s: SUBSTITUTION %s -> %s", alias, name, substitutions[name].Describe()))
+				"%s: SUBSTITUTION %s -> %s", alias, name, substitutions[name].Diagnostic()))
 		}
 		for _, skillName := range sortedBuildSubstitutionSkills(buildRepositorySubstitutions) {
 			for _, repositoryName := range sortedBuildSubstitutionRepositories(buildRepositorySubstitutions[skillName]) {

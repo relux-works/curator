@@ -725,7 +725,11 @@ func fetchLockedCommitFromDeclaredSource(cfg *config.Config, projectRoot string,
 		if errors.As(err, &refusal) {
 			return "", err
 		}
-		if index+1 < len(resolution.Attempts) && buildrepo.AllowSecondAttempt(resolution.Fallback, buildrepo.ClassifyFetchOutput(err.Error())) {
+		detail, ok := gitops.FailureDetailForClassification(err)
+		if !ok {
+			detail = err.Error()
+		}
+		if index+1 < len(resolution.Attempts) && buildrepo.AllowSecondAttempt(resolution.Fallback, buildrepo.ClassifyFetchOutput(detail)) {
 			continue
 		}
 		break

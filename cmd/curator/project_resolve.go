@@ -318,6 +318,9 @@ func gitFailureDetail(err error) string {
 	if err == nil {
 		return ""
 	}
+	if detail, ok := gitops.FailureDetailForClassification(err); ok {
+		return detail
+	}
 	message := err.Error()
 	if index := strings.Index(message, " failed: "); index >= 0 {
 		return message[index+len(" failed: "):]

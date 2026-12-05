@@ -929,7 +929,7 @@ func (r *resolver) conflict(name string, candidates []string) *Error {
 		err.Candidates = []string{}
 	}
 	for _, c := range constraints {
-		err.Requirers = append(err.Requirers, RequirerConstraint{Requirer: c.requirer, Constraint: c.requirement.Form(), Source: c.requirement.Source, Directory: c.requirement.Directory})
+		err.Requirers = append(err.Requirers, RequirerConstraint{Requirer: c.requirer, Constraint: c.requirement.Form(), Source: identity.DisplaySource(c.requirement.Source), Directory: c.requirement.Directory})
 	}
 	return err
 }

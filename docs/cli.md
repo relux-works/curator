@@ -1760,3 +1760,8 @@ curator --version
 ```
 
 The command prints Curator version string and build details.
+
+
+Git declarations must keep credentials out of repository URLs. For HTTP(S)
+supply an account or token through the configured authentication provider.
+SSH connection usernames are permitted and are omitted from diagnostic URLs.

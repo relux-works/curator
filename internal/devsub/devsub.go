@@ -5,6 +5,7 @@ package devsub
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/relux-works/curator/internal/identity"
 	"os"
 	"path"
 	"path/filepath"
@@ -61,6 +62,12 @@ func (s Substitution) Describe() string {
 		return "path " + s.Path
 	}
 	return fmt.Sprintf("git %s %s %s", s.Git, s.RefKind, s.RefValue)
+}
+
+// Diagnostic renders a substitution without exposing its transport account.
+func (s Substitution) Diagnostic() string {
+	s.Git = identity.DisplaySource(s.Git)
+	return s.Describe()
 }
 
 // PathIn returns the dev manifest path for a project root.

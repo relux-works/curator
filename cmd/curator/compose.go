@@ -76,7 +76,7 @@ func (c cli) cmdComposeAdd(cfg *config.Config, profile string, args []string) in
 			return exitUsage
 		}
 	default:
-		_, _ = fmt.Fprintf(c.stderr, "curator: overlay source %q is neither a git source nor a path\n", source)
+		_, _ = fmt.Fprintf(c.stderr, "curator: overlay source %q is neither a git source nor a path\n", identity.DisplaySource(source))
 		return exitUsage
 	}
 	entry := map[string]any{"source": source}
@@ -128,7 +128,7 @@ func (c cli) cmdComposeAdd(cfg *config.Config, profile string, args []string) in
 	if schema, _ := object["schema_version"].(float64); schema == float64(config.SchemaVersion) {
 		config.PromoteSchemaPreservingPosture(object, config.SchemaVersion2, cfg.EffectiveSecurityPosture())
 	}
-	return c.composePublish(cfg, profile, object, "added overlay "+source+" to profile "+profile)
+	return c.composePublish(cfg, profile, object, "added overlay "+identity.DisplaySource(source)+" to profile "+profile)
 }
 
 // containsOverlayEntry reports whether list already carries a declaration
@@ -176,12 +176,12 @@ func (c cli) cmdComposeRemove(cfg *config.Config, profile string, args []string)
 		}
 	}
 	if len(kept) == len(list) {
-		_, _ = fmt.Fprintf(c.stderr, "curator: profile %s has no overlay %q\n", profile, source)
+		_, _ = fmt.Fprintf(c.stderr, "curator: profile %s has no overlay %q\n", profile, identity.DisplaySource(source))
 		return exitFail
 	}
 	overlays, _ := env["overlays"].(map[string]any)
 	overlays[profile] = kept
-	return c.composePublish(cfg, profile, object, "removed overlay "+source+" from profile "+profile)
+	return c.composePublish(cfg, profile, object, "removed overlay "+identity.DisplaySource(source)+" from profile "+profile)
 }
 
 // composePublish validates the complete resulting declaration, rebuilds the
@@ -274,7 +274,7 @@ func (c cli) cmdComposeList(cfg *config.Config, profile string, args []string) i
 		if decl.Directory != "" {
 			directory = decl.Directory
 		}
-		_, _ = fmt.Fprintf(c.stdout, "%s\t%s\t%s\t%s\n", decl.Source, form, directory, weight)
+		_, _ = fmt.Fprintf(c.stdout, "%s\t%s\t%s\t%s\n", identity.DisplaySource(decl.Source), form, directory, weight)
 	}
 	return exitOK
 }

@@ -71,6 +71,9 @@ func Parse(rawURL string) (string, error) {
 	if value == "" {
 		return "", nil
 	}
+	if err := CheckUserinfo(value); err != nil {
+		return "", err
+	}
 	if strings.Contains(value, "%") {
 		return "", fmt.Errorf("network source must not contain percent escapes")
 	}
@@ -88,11 +91,6 @@ func Parse(rawURL string) (string, error) {
 		}
 		if parsed.RawQuery != "" || parsed.Fragment != "" {
 			return "", fmt.Errorf("network source must not contain a query or fragment")
-		}
-		if parsed.User != nil {
-			if _, hasPassword := parsed.User.Password(); hasPassword {
-				return "", fmt.Errorf("network source must not contain a password")
-			}
 		}
 		host = strings.ToLower(parsed.Hostname())
 		repoPath = parsed.Path

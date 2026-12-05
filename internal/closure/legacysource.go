@@ -148,7 +148,7 @@ func originSpelling(name, chain, repo, origin string) error {
 	}
 	return fmt.Errorf(
 		"source_path_whitespace: stored local origin %q of checkout %s for %s begins or ends with whitespace, which git reads as part of the path; nothing was fetched; set the origin without it (via %s)",
-		origin, repo, name, chain)
+		identity.DisplaySource(origin), repo, name, chain)
 }
 
 // localOriginEndpoint turns a stored local origin into the endpoint handed
@@ -163,7 +163,7 @@ func originSpelling(name, chain, repo, origin string) error {
 func localOriginEndpoint(name, chain, repo, origin string) (boundEndpoint, error) {
 	path, ok := physicalPath(origin, repo)
 	if !ok {
-		return boundEndpoint{}, fmt.Errorf("failed to fetch %s at %s (via %s): stored local origin %s does not resolve to a filesystem location", name, repo, chain, origin)
+		return boundEndpoint{}, fmt.Errorf("failed to fetch %s at %s (via %s): stored local origin %s does not resolve to a filesystem location", name, repo, chain, identity.DisplaySource(origin))
 	}
 	if !strings.HasPrefix(path, "/") {
 		configured, err := gitops.RemoteConfigured(repo, path)
@@ -194,7 +194,7 @@ func fetchSource(opts Options, name, chain, repo string, endpoint boundEndpoint)
 	if diagnostic := redirectDiagnostic(name, chain, repo, err, endpoint.declared); diagnostic != nil {
 		return diagnostic
 	}
-	return fmt.Errorf("failed to fetch %s at %s from %s (via %s): %w", name, repo, endpoint.location, chain, err)
+	return fmt.Errorf("failed to fetch %s at %s from %s (via %s): %w", name, repo, identity.DisplaySource(endpoint.location), chain, err)
 }
 
 // fetchEndpoint is the production refresh of one bound endpoint, dispatched
@@ -227,11 +227,11 @@ func redirectDiagnostic(name, chain, repo string, err error, declared bool) erro
 	if declared {
 		return fmt.Errorf(
 			"source_url_redirected: declared %s for %s is not canonical; the server redirected to %s; declare %s (via %s)",
-			redirect.Endpoint, name, redirect.Target, redirect.Target, chain)
+			identity.DisplaySource(redirect.Endpoint), name, identity.DisplaySource(redirect.Target), identity.DisplaySource(redirect.Target), chain)
 	}
 	return fmt.Errorf(
 		"source_url_redirected: stored origin %s of checkout %s for %s is not canonical; the server redirected to %s; set the origin to %s (via %s)",
-		redirect.Endpoint, repo, name, redirect.Target, redirect.Target, chain)
+		identity.DisplaySource(redirect.Endpoint), repo, name, identity.DisplaySource(redirect.Target), identity.DisplaySource(redirect.Target), chain)
 }
 
 func originMismatch(name, declared, declaredID, origin, originID string, originErr error, repo, chain string) error {
@@ -241,7 +241,7 @@ func originMismatch(name, declared, declaredID, origin, originID string, originE
 	}
 	return fmt.Errorf(
 		"source_origin_mismatch: %s declares %s (identity %s), but checkout %s has stored origin %s (identity %s); nothing was fetched; repoint the checkout's origin or fix the declaration (via %s)",
-		name, declared, identityLabel(declaredID), repo, origin, originLabel, chain)
+		name, identity.DisplaySource(declared), identityLabel(declaredID), repo, identity.DisplaySource(origin), originLabel, chain)
 }
 
 func identityLabel(id string) string {
@@ -412,5 +412,5 @@ func checkSpelling(spellings map[string]declaredSpelling, item pending) error {
 	}
 	return fmt.Errorf(
 		"source_mixed_spelling: canonical identity %s is declared as %s (via %s) and as %s (via %s); declare one spelling",
-		id, previous.raw, previous.chain, item.git, item.chain)
+		id, identity.DisplaySource(previous.raw), previous.chain, identity.DisplaySource(item.git), item.chain)
 }

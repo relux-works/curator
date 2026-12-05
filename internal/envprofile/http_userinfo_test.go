@@ -55,6 +55,15 @@ func TestInstallHTTPUserinfoSinks(t *testing.T) {
 				root, home := gitFixtureHome(t), gitFixtureHome(t)
 				writeManifestPackage(t, root, fmt.Sprintf(`{"schema_version":1,"name":"root","version":"1.0.0","requires":{"contexts":{"dep":{"git":%q,%s}}}}`, declared, constraint), nil)
 				info, _, _, err := Install(home, InstallOptions{Operand: root})
+				if user != "" {
+					if err == nil || !strings.Contains(err.Error(), DiagSourceInvalid) || strings.Contains(err.Error(), user) {
+						t.Fatalf("credential-bearing declaration was accepted or not safely refused")
+					}
+					if _, statErr := os.Stat(newGitManager(home).repoDir("example.com/review/dep")); !os.IsNotExist(statErr) {
+						t.Fatalf("refusal created a dependency cache: %v", statErr)
+					}
+					return
+				}
 				var observed string
 				switch sink {
 				case "cache-origin":
@@ -102,11 +111,6 @@ func TestInstallHTTPUserinfoSinks(t *testing.T) {
 // acquisition. These tests claim those boundaries, not external HTTP/SSH auth.
 func TestHTTPUserinfoDeclarationBoundaries(t *testing.T) {
 	for _, tc := range []struct{ name, declared, endpoint string }{
-		{"https-user", "https://" + httpUserCanary + "@example.com/team/dep.git", "https://example.com/team/dep.git"},
-		{"http-user", "http://" + httpUserCanary + "@example.com/team/dep.git", "http://example.com/team/dep.git"},
-		{"mixed-case", "HTTPS://" + httpUserCanary + "@EXAMPLE.com/team/dep.git", "https://EXAMPLE.com/team/dep.git"},
-		{"empty-user", "https://@example.com/team/dep.git", "https://example.com/team/dep.git"},
-		{"punctuation-user", "https://token+name@example.com/team/dep.git", "https://example.com/team/dep.git"},
 		{"https-hint", "https://example.com/team/dep.git", "https://example.com/team/dep.git"},
 		{"ssh-url", "ssh://git@example.com/team/dep.git", "ssh://git@example.com/team/dep.git"},
 		{"ssh-scp", "git@example.com:team/dep.git", "git@example.com:team/dep.git"},
@@ -151,6 +155,11 @@ func TestHTTPUserinfoDeclarationBoundaries(t *testing.T) {
 // and percent-encoded usernames. Do not sanitize a password into valid input.
 func TestHTTPUserinfoRefusals(t *testing.T) {
 	for _, declaration := range []string{
+		"https://" + httpUserCanary + "@example.com/team/dep.git",
+		"http://" + httpUserCanary + "@example.com/team/dep.git",
+		"HTTPS://" + httpUserCanary + "@EXAMPLE.com/team/dep.git",
+		"https://@example.com/team/dep.git",
+		"https://account+label@example.com/team/dep.git",
 		"https://user:synthetic-password@example.com/team/dep.git",
 		"http://user:@example.com/team/dep.git",
 		"https://synthetic%2Duser@example.com/team/dep.git",

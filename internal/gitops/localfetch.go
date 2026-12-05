@@ -53,7 +53,7 @@ func runUntrimmed(dir string, args ...string) (string, error) {
 		if detail == "" {
 			detail = strings.TrimSpace(stdout.String())
 		}
-		return "", fmt.Errorf("git %s failed: %w", strings.Join(args, " "), &processError{cause: err, detail: detail})
+		return "", gitProcessFailure(args, err, detail)
 	}
 	return stdout.String(), nil
 }

@@ -11,6 +11,7 @@ package gitops
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"github.com/relux-works/curator/internal/identity"
 	"io"
@@ -238,6 +239,9 @@ type processError struct {
 }
 
 func (e *processError) Error() string {
+	if strings.Contains(e.detail, "@") {
+		return "Git transport failed (account-bearing diagnostic omitted)"
+	}
 	if e.detail != "" {
 		return e.detail
 	}
@@ -245,6 +249,26 @@ func (e *processError) Error() string {
 }
 
 func (e *processError) Unwrap() error { return e.cause }
+
+// FailureDetailForClassification supplies unredacted Git output only to the
+// transport's closed failure classifier. It must not be logged or displayed.
+func FailureDetailForClassification(err error) (string, bool) {
+	var failure *processError
+	if errors.As(err, &failure) && failure.detail != "" {
+		return failure.detail, true
+	}
+	return "", false
+}
+
+// A subprocess can repeat a configured origin or redirect independently of the
+// validated operand. Withhold unstructured output that may contain an account.
+func gitProcessFailure(args []string, cause error, detail string) error {
+	safe := make([]string, len(args))
+	for i, arg := range args {
+		safe[i] = identity.DisplaySource(arg)
+	}
+	return fmt.Errorf("git %s failed: %w", strings.Join(safe, " "), &processError{cause: cause, detail: detail})
+}
 
 // gitCommand enables Windows long paths before Git reads repository metadata.
 // Local core.longpaths alone can take effect too late for object access, so
@@ -268,7 +292,7 @@ func runWithEnv(dir string, env []string, args ...string) (string, error) {
 		if detail == "" {
 			detail = strings.TrimSpace(stdout.String())
 		}
-		return "", fmt.Errorf("git %s failed: %w", strings.Join(args, " "), &processError{cause: err, detail: detail})
+		return "", gitProcessFailure(args, err, detail)
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
@@ -299,8 +323,11 @@ func CloneIsolated(remoteURL, destination string) error {
 
 func cloneWith(remoteURL, destination string, runFn func(dir string, args ...string) (string, error)) error {
 	trimmed := strings.TrimSpace(remoteURL)
+	if err := identity.CheckUserinfo(trimmed); err != nil {
+		return fmt.Errorf("invalid clone source %s: %w", identity.DisplaySource(remoteURL), err)
+	}
 	if trimmed == "" || strings.HasPrefix(trimmed, "-") {
-		return fmt.Errorf("refusing to clone suspicious git URL: %q", remoteURL)
+		return fmt.Errorf("refusing to clone suspicious git URL: %q", identity.DisplaySource(remoteURL))
 	}
 	if _, err := os.Stat(destination); err == nil {
 		return fmt.Errorf("clone destination already exists: %s", destination)
@@ -315,7 +342,7 @@ func cloneWith(remoteURL, destination string, runFn func(dir string, args ...str
 	// for later repository consumers outside this package too.
 	if _, err := runFn("", "clone", "--config", "core.longpaths=true", "--", trimmed, destination); err != nil {
 		_ = os.RemoveAll(destination)
-		return fmt.Errorf("git clone failed for %s -> %s: %w", remoteURL, destination, err)
+		return fmt.Errorf("git clone failed for %s -> %s: %w", identity.DisplaySource(remoteURL), destination, err)
 	}
 	return nil
 }
@@ -602,6 +629,9 @@ func lowerURLScheme(endpoint string) string {
 // fetchURLArgs validates an explicit fetch endpoint and maps its heads and
 // tags into the same local refs Resolve reads.
 func fetchURLArgs(repo, remoteURL string) ([]string, error) {
+	if err := identity.CheckUserinfo(remoteURL); err != nil {
+		return nil, err
+	}
 	trimmed := strings.TrimSpace(remoteURL)
 	if trimmed == "" || strings.HasPrefix(trimmed, "-") {
 		return nil, fmt.Errorf("refusing to fetch from suspicious git URL")
@@ -659,6 +689,9 @@ func RepositoryObjectFormat(repo string) (string, error) {
 // same object without consulting a tag or branch.
 func FetchCommitFromURLIsolated(repo, remoteURL, commit string) error {
 	if err := validateLockedCommit(commit); err != nil {
+		return err
+	}
+	if err := identity.CheckUserinfo(remoteURL); err != nil {
 		return err
 	}
 	trimmed := strings.TrimSpace(remoteURL)

@@ -476,7 +476,7 @@ func ensureRepo(opts Options, item pending) (string, error) {
 		if diagnostic := redirectDiagnostic(item.name, item.chain, destination, err, true); diagnostic != nil {
 			return "", diagnostic
 		}
-		return "", fmt.Errorf("failed to clone %s from %s: %w", item.name, item.git, err)
+		return "", fmt.Errorf("failed to clone %s from %s: %w", item.name, identity.DisplaySource(item.git), err)
 	}
 	if opts.FetchExisting && opts.ScratchRoot == "" {
 		markFetched(opts, destination, item.git)
@@ -610,12 +610,12 @@ func repoKey(repo string) string {
 func gateSource(opts Options, name, gitURL, chain string) error {
 	id, err := identity.Parse(gitURL)
 	if err != nil {
-		return fmt.Errorf("invalid source for %s: %s; %v; required via %s", name, gitURL, err, chain)
+		return fmt.Errorf("invalid source for %s: %s; %v; required via %s", name, identity.DisplaySource(gitURL), err, chain)
 	}
 	if id == "" && edgeWhitespace(gitURL) {
 		return fmt.Errorf(
 			"source_path_whitespace: %s declares local source %q, which begins or ends with whitespace; git reads it as part of the path while declarations are trimmed; nothing was cloned or fetched; remove the whitespace (via %s)",
-			name, gitURL, chain)
+			name, identity.DisplaySource(gitURL), chain)
 	}
 	if identity.Allowed(id, opts.AllowedSources) {
 		return nil
@@ -626,7 +626,7 @@ func gateSource(opts Options, name, gitURL, chain string) error {
 	}
 	return fmt.Errorf(
 		"source not allowed for %s: %s (identity %s); allowed prefixes: %s; required via %s",
-		name, gitURL, label, joinComma(opts.AllowedSources), chain)
+		name, identity.DisplaySource(gitURL), label, joinComma(opts.AllowedSources), chain)
 }
 
 // validateRequirementCommands checks that command narrowing names script or
