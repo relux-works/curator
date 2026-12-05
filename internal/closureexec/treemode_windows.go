@@ -23,3 +23,6 @@ func treeDirIsImmutable(fs.FileInfo) bool { return true }
 
 // restoreTreeDirMutable mirrors markTreeDirImmutable and is a no-op.
 func restoreTreeDirMutable(string) error { return nil }
+
+// Windows has no POSIX thawed-root state. Refuse if recovery is ever attempted.
+func captureLeafHasSingleLink(fs.FileInfo) bool { return false }
