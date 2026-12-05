@@ -4,6 +4,7 @@ package runtimestore
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -228,10 +229,12 @@ func escapeCMDCallValue(value string) string {
 
 // RemoveStaleShims deletes shims whose command is no longer expected.
 func RemoveStaleShims(binDir string, expected map[string]bool, platform string) error {
-	entries, err := os.ReadDir(binDir)
-	if os.IsNotExist(err) {
-		return nil
+	dir, err := openShimDirectory(binDir)
+	if err != nil || dir == nil {
+		return err
 	}
+	defer func() { _ = dir.Close() }()
+	entries, err := fs.ReadDir(dir.FS(), ".")
 	if err != nil {
 		return err
 	}
@@ -245,7 +248,7 @@ func RemoveStaleShims(binDir string, expected map[string]bool, platform string) 
 			command = name[:len(name)-len(".cmd")]
 		}
 		if !expected[command] {
-			if err := os.Remove(filepath.Join(binDir, name)); err != nil {
+			if err := dir.Remove(name); err != nil {
 				return err
 			}
 		}

@@ -41,6 +41,9 @@ func GlobalRoot(home string) string { return filepath.Join(home, "global") }
 // transaction. The global scope registers no runtime consumer, so its commit
 // carries no consumer-ledger class.
 func Global(cfg *config.Config, userHome string, opts Options) Result {
+	if err := runtimestore.CheckShimDirectory(filepath.Join(GlobalRoot(cfg.Home()), "bin")); err != nil {
+		return failedResult("global", GlobalRoot(cfg.Home()), err)
+	}
 	if opts.DryRun {
 		result, _ := globalAttempt(cfg, userHome, opts, CommitDeps{})
 		return result
@@ -643,6 +646,11 @@ func stageGlobalTargets(request globalTargetRequest) (scopeTargets, error) {
 		targets.messages = append(targets.messages, "global: "+message)
 	}
 	if err := targets.attachBoundaries(admitted); err != nil {
+		return scopeTargets{}, err
+	}
+	// The transaction rechecks its captured physical boundaries per write and
+	// at recovery. Do not admit a route already redirected when it was captured.
+	if err := runtimestore.CheckShimDirectory(request.binDir); err != nil {
 		return scopeTargets{}, err
 	}
 	return targets, nil

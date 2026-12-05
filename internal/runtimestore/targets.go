@@ -244,10 +244,7 @@ func (shim ManagedShim) Path() string { return shim.path }
 // command identifier are ignored rather than claimed. The caller must prove
 // live ownership; a nil verifier never claims an entry.
 func ManagedShimsIn(binDir string, role ShimRole, platform string, owns func(ManagedShim) bool) ([]ManagedShim, error) {
-	entries, err := os.ReadDir(binDir)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
+	entries, err := shimDirectoryEntries(binDir)
 	if err != nil {
 		return nil, err
 	}

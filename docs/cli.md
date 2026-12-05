@@ -847,6 +847,10 @@ The command validates global skill installations and exits non-zero on drift.
 
 Synopsis:
 
+The managed `global` and `global/bin` directories must be real directories.
+Global install refuses a symbolic link here before inspecting or removing stale
+launchers, including a link whose target is still inside the manager home.
+
 ```bash
 curator global install [flags]
 ```
