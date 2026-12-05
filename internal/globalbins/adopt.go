@@ -14,6 +14,7 @@ import (
 // Adoption describes a verified forwarding shim that was added to the
 // user-bin ownership ledger.
 type Adoption struct {
+	Warnings       []string
 	Path           string
 	Backup         string
 	AlreadyManaged bool
@@ -24,7 +25,7 @@ type Adoption struct {
 // only when its bytes equal the canonical forwarding shim for an installed
 // global command. The source entry is never replaced. A caller performing a
 // real adoption must hold the manager-home mutation lock; dry runs are read-only.
-func Adopt(home, name, platform string, environment map[string]string, userHome string, dryRun bool) (Adoption, error) {
+func Adopt(home, name, platform string, environment map[string]string, userHome string, dryRun bool) (result Adoption, err error) {
 	if platform == "" {
 		platform = runtimestore.Platform()
 	}
@@ -32,6 +33,7 @@ func Adopt(home, name, platform string, environment map[string]string, userHome 
 		userHome, _ = os.UserHomeDir()
 	}
 	selection := Select(home, platform, environment, userHome)
+	defer func() { result.Warnings = selection.Skipped }()
 	if selection.Path == "" {
 		return Adoption{}, fmt.Errorf("global: cannot adopt command %q: %s", name, selection.Warning)
 	}
