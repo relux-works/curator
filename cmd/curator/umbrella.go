@@ -409,6 +409,8 @@ func providerInputsForHostWithPath(home string, providerDirs, projectBinDirs []s
 	if pathOverride != nil {
 		environment["PATH"] = *pathOverride
 	}
+	// This is an exclusion for provider lookup, not a forwarding operation.
+	// Only the forwarding operations print skipped publication candidates.
 	selection := globalbins.Select(home, runtime.GOOS, environment, userHome)
 	if selection.Path != "" {
 		refused, err := userBinShimRefused(selection)

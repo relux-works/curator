@@ -1713,6 +1713,7 @@ func (c cli) cmdGlobalAdopt(cfg *config.Config, args []string) int {
 		// preflight succeeds, serialize the marker update with global install and
 		// repeat every check while holding the manager-home lock.
 		preview, previewErr := globalbins.Adopt(cfg.Home(), positional[0], "", nil, userHome, true)
+		result = preview
 		if previewErr != nil {
 			err = previewErr
 		} else if preview.AlreadyManaged {
@@ -1732,6 +1733,9 @@ func (c cli) cmdGlobalAdopt(cfg *config.Config, args []string) int {
 				}
 			}
 		}
+	}
+	for _, warning := range result.Warnings {
+		_, _ = fmt.Fprintln(c.stderr, warning)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(c.stderr, err)

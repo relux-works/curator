@@ -28,6 +28,8 @@ const (
 type Selection struct {
 	Path    string
 	Warning string
+	// Skipped names unsafe user PATH links considered before selection.
+	Skipped []string
 	// Explicit reports whether Path came from CURATOR_GLOBAL_USER_BIN
 	// rather than the PATH scan: an explicitly configured directory is
 	// the operator-declared publishing location, while a scanned one is
@@ -56,30 +58,30 @@ func Refresh(home string, expected map[string]bool, platform string, environment
 	selection := Select(home, platform, environment, userHome)
 	if selection.Path == "" {
 		if countExpected(expected) == 0 {
-			return nil
+			return selection.Skipped
 		}
 		if selection.Warning != "" {
-			return []string{selection.Warning}
+			return append(selection.Skipped, selection.Warning)
 		}
-		return []string{noSafeBinWarning(canonicalBin)}
+		return append(selection.Skipped, noSafeBinWarning(canonicalBin))
 	}
 	target := selection.Path
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		if countExpected(expected) == 0 {
-			return nil
+			return selection.Skipped
 		}
-		return []string{fmt.Sprintf(
+		return append(selection.Skipped, fmt.Sprintf(
 			"global: command shims were installed in %s, but %s could not be created: %v; set %s to a writable PATH directory or use curator shell-init --install",
 			canonicalBin, target, err, UserBinEnv,
-		)}
+		))
 	}
 
 	managed, err := readLedger(target)
 	if err != nil {
-		return []string{fmt.Sprintf("global: user-bin ownership ledger cannot be read in %s: %v", target, err)}
+		return append(selection.Skipped, fmt.Sprintf("global: user-bin ownership ledger cannot be read in %s: %v", target, err))
 	}
 	nextManaged := map[string]bool{}
-	var messages []string
+	messages := selection.Skipped
 	for name := range managed {
 		if !expected[name] {
 			published := shimPath(target, name, platform)
@@ -158,20 +160,65 @@ func Select(home, platform string, environment map[string]string, userHome strin
 		}
 	}
 
+	var selection Selection
+	// Preserve the selection order. A PATH spelling may appear in both scans
+	// (or twice in PATH), but it has only one reason to report.
+	pathKey := func(p string) string {
+		p = filepath.Clean(p)
+		if platform == "windows" {
+			return strings.ToLower(p)
+		}
+		return p
+	}
+	listed := make(map[string]bool, len(pathDirs))
+	for _, p := range pathDirs {
+		listed[pathKey(p)] = true
+	}
+	try := func(candidate string) bool {
+		if safeExistingUserBin(candidate, userHome, home, platform) {
+			selection.Path = candidate
+			return true
+		}
+		key := pathKey(candidate)
+		if !listed[key] {
+			return false
+		}
+		delete(listed, key)
+		rel, err := filepath.Rel(userHome, candidate)
+		if err != nil || !filepath.IsLocal(rel) {
+			return false
+		}
+		resolved, err := filepath.EvalSymlinks(candidate)
+		if err != nil || pathKey(resolved) == pathKey(filepath.Join(resolvedPath(userHome), rel)) {
+			return false
+		}
+		var reason string
+		switch {
+		case disallowed(candidate, home, platform):
+			reason = "resolves into a protected directory"
+		case !underHome(candidate, userHome, platform):
+			reason = "resolves outside the user home"
+		default:
+			return false
+		}
+		selection.Skipped = append(selection.Skipped, fmt.Sprintf("global: skipped user-bin path %s: %s", candidate, reason))
+		return false
+	}
 	for _, preferred := range []string{
 		filepath.Join(userHome, ".local", "bin"),
 		filepath.Join(userHome, "bin"),
 	} {
-		if containsPath(pathDirs, preferred, platform) && safeExistingUserBin(preferred, userHome, home, platform) {
-			return Selection{Path: preferred}
+		if containsPath(pathDirs, preferred, platform) && try(preferred) {
+			return selection
 		}
 	}
 	for _, candidate := range pathDirs {
-		if safeExistingUserBin(candidate, userHome, home, platform) {
-			return Selection{Path: candidate}
+		if try(candidate) {
+			return selection
 		}
 	}
-	return Selection{Warning: noSafeBinWarning(filepath.Join(home, "global", "bin"))}
+	selection.Warning = noSafeBinWarning(filepath.Join(home, "global", "bin"))
+	return selection
 }
 
 func envValue(environment map[string]string, name string) string {

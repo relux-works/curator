@@ -47,15 +47,15 @@ func StageForwarding(
 	}
 	canonicalBin := filepath.Join(home, "global", "bin")
 	selection := Select(home, platform, environment, userHome)
-	var forwarding Forwarding
+	forwarding := Forwarding{Messages: selection.Skipped}
 	if selection.Path == "" {
 		if countExpected(expected) == 0 {
 			return forwarding, nil
 		}
 		if selection.Warning != "" {
-			forwarding.Messages = []string{selection.Warning}
+			forwarding.Messages = append(forwarding.Messages, selection.Warning)
 		} else {
-			forwarding.Messages = []string{noSafeBinWarning(canonicalBin)}
+			forwarding.Messages = append(forwarding.Messages, noSafeBinWarning(canonicalBin))
 		}
 		return forwarding, nil
 	}
@@ -64,12 +64,13 @@ func StageForwarding(
 	// Creating it is idempotent and is not journaled.
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		if countExpected(expected) == 0 {
-			return Forwarding{}, nil
+			return forwarding, nil
 		}
-		return Forwarding{Messages: []string{fmt.Sprintf(
+		forwarding.Messages = append(forwarding.Messages, fmt.Sprintf(
 			"global: command shims were installed in %s, but %s could not be created: %v; set %s to a writable PATH directory or use curator shell-init --install",
 			canonicalBin, target, err, UserBinEnv,
-		)}}, nil
+		))
+		return forwarding, nil
 	}
 	forwarding.Path = target
 

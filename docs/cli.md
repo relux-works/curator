@@ -874,6 +874,11 @@ curator global install
 
 The command materializes global skills into the machine home store.
 
+When an automatically considered user PATH directory (for example
+`~/.local/bin`) links outside the user home or into a protected directory,
+Curator reports the skipped path and reason and continues to the next safe
+candidate.
+
 ### curator global adopt
 
 Synopsis:
