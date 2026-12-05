@@ -15,7 +15,9 @@ import (
 
 	"github.com/relux-works/curator/internal/buildrepo"
 	"github.com/relux-works/curator/internal/capabilities"
+	"github.com/relux-works/curator/internal/gitops"
 	"github.com/relux-works/curator/internal/identifiers"
+	"github.com/relux-works/curator/internal/identity"
 	"github.com/relux-works/curator/internal/moduleroots"
 	"github.com/relux-works/curator/internal/protocoljson"
 	"github.com/relux-works/curator/internal/verr"
@@ -693,6 +695,13 @@ func parseRequirements(raw any, schema int) (map[string]Requirement, error) {
 		git, ok := entry["git"].(string)
 		if !ok || git == "" {
 			return nil, verr.New(label, "requires a non-empty 'git' source URL")
+		}
+
+		// Check the same identity and network endpoint grammar used by the
+		// installer's closure and fetch paths. Local sources have no network identity.
+		id, err := identity.Parse(git)
+		if err != nil || git != strings.TrimSpace(git) || (id != "" && gitops.ValidateFetchEndpoint(git) != nil) {
+			return nil, verr.New(label+".git", "invalid Git source; check the repository path, authority and URL syntax")
 		}
 
 		ref, ok := entry["ref"].(map[string]any)

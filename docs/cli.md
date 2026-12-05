@@ -732,6 +732,15 @@ Validate a local skill package directory:
 curator skill check ./my-skill --json
 ```
 
+Validation is offline by default. Dependency Git URLs use the installer's source and
+endpoint rules. To check a declaration before tagging, run
+`curator skill check ./my-skill --network`. This sends one anonymous Git discovery
+GET per distinct declared HTTP(S) skill URL, with no proxy, cookies, or Git credentials.
+It does not probe SSH or local paths. A redirect is an error and is never followed;
+a spelling change on the same repository can be suggested. An unavailable or
+private repository produces a warning; this probe does not verify a ref or grant access.
+
+
 The command verifies manifest schema conformance and prints validation errors.
 
 ## Global scope

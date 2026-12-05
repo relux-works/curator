@@ -3,8 +3,10 @@
 package skillcheck
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -27,6 +29,23 @@ type Issue struct {
 // Validate checks a skill directory: SKILL.md presence, manifest parsing
 // with every Spec §5 rule, and locale consistency when a locale is given.
 func Validate(skillDir, localeValue string) []Issue {
+	return validate(context.Background(), skillDir, localeValue, nil)
+}
+
+// ValidateWithNetwork also probes declared HTTP(S) skill dependencies, without
+// ambient proxies, credentials, cookies, or redirect following.
+func ValidateWithNetwork(ctx context.Context, skillDir, localeValue string) []Issue {
+	transport := discoveryTransport()
+	defer transport.CloseIdleConnections()
+	return validate(ctx, skillDir, localeValue, transport)
+}
+
+func discoveryTransport() *http.Transport {
+	// Leave Proxy nil: an author probe must not read environment proxy credentials.
+	return &http.Transport{DisableKeepAlives: true}
+}
+
+func validate(ctx context.Context, skillDir, localeValue string, transport http.RoundTripper) []Issue {
 	var issues []Issue
 	if info, err := os.Stat(filepath.Join(skillDir, "SKILL.md")); err != nil || info.IsDir() {
 		issues = append(issues, Issue{
@@ -50,6 +69,9 @@ func Validate(skillDir, localeValue string) []Issue {
 	analysis := locale.Analyze(skillDir, localeValue)
 	for _, item := range analysis.Issues {
 		issues = append(issues, Issue{Severity: item.Severity, Code: item.Code, Path: item.Path, Message: item.Message})
+	}
+	if err == nil && transport != nil && !HasErrors(issues) {
+		issues = append(issues, probeDependencies(ctx, spec.Requirements, transport)...)
 	}
 	return issues
 }

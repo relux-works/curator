@@ -79,7 +79,7 @@ Commands:
   status [path] [flags]    manifest, installed, and compiled state (--check, --json, --attest)
   list                     configured projects and declared skills
   project <subcommand>     add | resolve | refresh
-  skill check <dir>        validate one skill package (--locale, --json)
+  skill check <dir>        validate one skill package (--locale, --json, --network)
   skill validate-codex <dir> validate Codex SKILL.md content (--json)
   global <subcommand>      init | add | remove | list | status (--check, --json) | install | adopt <command> [--dry-run] | update | upgrade
   profile <subcommand>     install | list | use | update | remove | sync | compose (see profile install -h)
@@ -1524,12 +1524,22 @@ func (c cli) cmdSkillCheck(args []string) int {
 	flags := c.newFlagSet("skill check")
 	localeValue := flags.String("locale", "", "validate against a locale")
 	jsonOut := flags.Bool("json", false, "machine-readable output")
+	network := flags.Bool("network", false, "probe HTTP(S) skill dependencies without credentials")
 	positional, err := parseInterspersed(flags, args)
 	if err != nil {
 		return exitUsage
 	}
 	dir := projectRootArg(positional)
-	issues := skillcheck.Validate(dir, *localeValue)
+	var issues []skillcheck.Issue
+	if *network {
+		ctx := c.context
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		issues = skillcheck.ValidateWithNetwork(ctx, dir, *localeValue)
+	} else {
+		issues = skillcheck.Validate(dir, *localeValue)
+	}
 	if *jsonOut {
 		payload, _ := json.MarshalIndent(issues, "", "  ")
 		_, _ = fmt.Fprintln(c.stdout, string(payload))

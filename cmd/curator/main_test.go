@@ -503,6 +503,22 @@ func TestShellInitInstallCachesHookWithoutConfig(t *testing.T) {
 	}
 }
 
+// A locally invalid skill still returns validation failure with --network,
+// and a valid skill with no HTTP dependencies needs no network to pass.
+func TestSkillCheckNetworkFlag(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if code, _, _ := capture(t, configPath, "skill", "check", dir, "--network"); code != exitFail {
+		t.Fatalf("invalid skill: exit %d, want validation failure", code)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\nname: demo\ndescription: test\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := capture(t, configPath, "skill", "check", "--network", dir, "--json"); code != exitOK {
+		t.Fatalf("offline-only skill: exit %d, want success", code)
+	}
+}
+
 func TestSkillCheckOnTempDir(t *testing.T) {
 	t.Parallel()
 	// an empty directory fails validation (missing SKILL.md)
