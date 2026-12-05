@@ -52,10 +52,12 @@ func TestProfileExecWithAndWithoutEnv(t *testing.T) {
 	}
 	source, home := profileHome(t)
 	writeNativeCredentials(t)
+	// Only the managed child overrides the operator value; the parent and plain exec keep it.
+	t.Setenv("PYTHONDONTWRITEBYTECODE", "operator-value")
 
 	skillDir := initLocalSkillGitRepo(t, map[string]string{
 		"SKILL.md":         "---\nname: demo\ndescription: demo skill\n---\n# Demo\n",
-		"scripts/demo.sh":  "#!/bin/sh\nprintf 'TOOL_OK CODEX_HOME=%s CLAUDE_CONFIG_DIR=%s\\n' \"${CODEX_HOME:-}\" \"${CLAUDE_CONFIG_DIR:-}\"\n",
+		"scripts/demo.sh":  "#!/bin/sh\nprintf 'TOOL_OK CODEX_HOME=%s CLAUDE_CONFIG_DIR=%s BYTECODE=%s\\n' \"${CODEX_HOME:-}\" \"${CLAUDE_CONFIG_DIR:-}\" \"${PYTHONDONTWRITEBYTECODE:-}\"\n",
 		"agent-skill.json": `{"schema_version":10,"runtime_roots":["scripts"],"capabilities":{},"commands":{"demo-tool":{"type":"script","unix_path":"scripts/demo.sh"}}}`,
 	})
 	const skillURL = "https://example.com/skills/demo"
@@ -92,6 +94,10 @@ func TestProfileExecWithAndWithoutEnv(t *testing.T) {
 		t.Fatalf("profile exec stdout = %q, want TOOL_OK prefix", stdout)
 	}
 
+	if !strings.Contains(stdout, "BYTECODE=operator-value\n") {
+		t.Fatalf("plain exec lost operator Python setting: %q", stdout)
+	}
+
 	// 2. profile exec --env codex applies managed CODEX_HOME and prepends command root.
 	code, stdout, stderr = runProfile(t, source, "profile", "exec", "demo-prof", "--env", "codex", "--", "sh", "-c", "demo-tool")
 	if code != exitOK {
@@ -100,6 +106,10 @@ func TestProfileExecWithAndWithoutEnv(t *testing.T) {
 	wantCodexHome := filepath.Join(home, "environments", "demo-prof", "codex_cli")
 	if !strings.Contains(stdout, "CODEX_HOME="+wantCodexHome) {
 		t.Fatalf("profile exec --env codex stdout = %q, want CODEX_HOME=%s", stdout, wantCodexHome)
+	}
+
+	if !strings.Contains(stdout, "BYTECODE=1\n") || os.Getenv("PYTHONDONTWRITEBYTECODE") != "operator-value" {
+		t.Fatalf("managed exec did not set the child-only bytecode override: %q", stdout)
 	}
 
 	// 3. Flag before profile name also works (--env claude demo-prof -- ...).
@@ -124,6 +134,10 @@ func TestProfileExecWithAndWithoutEnv(t *testing.T) {
 		t.Fatalf("shell output missing v9 PATH export: %q", stdout)
 	}
 
+	// The managed-child setting is not an allowed field of the serialized fragment.
+	if strings.Contains(stdout, "PYTHONDONTWRITEBYTECODE") {
+		t.Fatalf("unregistered env in launch fragment: %q", stdout)
+	}
 	// 5. Usage errors exit 2.
 	for _, bad := range [][]string{
 		{"profile", "exec", "demo-prof"},

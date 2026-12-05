@@ -650,3 +650,11 @@ Run `go test ./internal/envprofile ./cmd/curator -run '^TestNativeHomeBinding'`
 for paired binding, sidecar, CLI-priority, foreign-target and refusal controls.
 The Linux payload-open fixture checks a synthetic credential file and includes
 an intentional read to prove its detector. Store local test output in `.temp/`.
+
+
+For a command started with `curator profile exec PROFILE --env ENV -- COMMAND`,
+Curator sets `PYTHONDONTWRITEBYTECODE=1` in the child process so ordinary Python
+imports do not create bytecode in managed skill directories. Plain
+`profile exec` preserves the caller's setting. This process default is not
+serialized by `env resolve`; launchers that consume a fragment own their
+child's environment.

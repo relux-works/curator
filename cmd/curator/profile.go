@@ -604,7 +604,10 @@ func (c cli) cmdProfileExec(cfg *config.Config, args []string) int {
 			_, _ = fmt.Fprintf(c.stderr, "curator: %s: %s relocates its managed home via a CLI flag and cannot be applied by profile exec --env; use curator run or curator env resolve --format json\n", envregistry.DiagFlagHomeUnsupported, envID)
 			return exitFail
 		}
-		env = overlayEnv(env, frag.Env)
+		// Python imports in a managed skill projection must not write caches
+		// into that projection. This is a child-process setting, not a
+		// registered fragment variable. exec.Cmd uses the last matching key.
+		env = append(overlayEnv(env, frag.Env), "PYTHONDONTWRITEBYTECODE=1")
 		pathPrepend = frag.PathPrepend
 	} else {
 		active, rootErr := envprofile.MaterializeCommandRoot(context.Background(), cfg.Home(), profileName, policy, envprofile.CommandRootOptions{})
